@@ -35,7 +35,10 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
   // Register modal in global stack for edge swipe gestures on mobile/tablet
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('vitals-entry-modal', onClose);
+    const unregister = registerModal('vitals-entry-modal', onClose, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Ghi sinh liệu'
+    });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
       onClose();
@@ -149,20 +152,30 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-6 bg-slate-900/60 backdrop-blur-sm">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+        <motion.div
+          key="vitals-entry-modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          data-modal="true"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-6 bg-slate-900/50"
+        >
+          {/* Dim background click */}
+          <div
             onClick={onClose}
-            className="absolute inset-0"
+            className="absolute inset-0 cursor-pointer"
           />
+          {/* Modal Card with crisp horizontal slide animation, NO scaling blur */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.98, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: 10 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 260 }}
-            className="relative w-full h-[100dvh] lg:h-auto lg:max-w-lg lg:max-h-[90vh] bg-white border-0 lg:border lg:border-slate-200 rounded-none lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10"
+            key="vitals-entry-modal-panel"
+            initial={{ x: '100%', opacity: 0.95 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: '100%', opacity: 0 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+            className="relative w-full h-[100dvh] lg:h-auto lg:max-w-lg lg:max-h-[90vh] bg-white border-0 lg:border lg:border-slate-200 rounded-none lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10 will-change-transform"
           >
             {/* Header */}
             <div className="p-4 sm:p-5 pt-[calc(max(env(safe-area-inset-top,0px),16px)+0.5rem)] lg:pt-5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between flex-shrink-0">
@@ -171,25 +184,25 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                   <Activity className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-900 truncate">Ghi Lại Chỉ Số Sinh Hiệu</h2>
-                  <p className="text-[11px] sm:text-xs text-slate-500 font-medium truncate">Tiểu đường, Huyết áp, Nhịp tim, SpO2 & Thân nhiệt</p>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">Ghi lại chỉ số sinh hiệu</h2>
+                  <p className="text-[11px] text-slate-500 font-normal truncate">Tiểu đường, huyết áp, nhịp tim, SpO2 & thân nhiệt</p>
                 </div>
               </div>
               <button 
                 onClick={onClose}
-                className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-all cursor-pointer shadow-sm flex-shrink-0 ml-2"
+                className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-all cursor-pointer shadow-sm flex-shrink-0 ml-2"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
               {/* Scrollable inputs body */}
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5 overscroll-contain">
-                <div className="grid grid-cols-2 gap-3.5">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5 sm:space-y-4 overscroll-contain">
+                <div className="grid grid-cols-2 gap-3">
                   {/* Blood Glucose (Tiểu đường / Đường huyết) */}
                   <div className="col-span-2 sm:col-span-1 space-y-1.5 p-3 rounded-2xl bg-rose-50/60 border border-rose-200/80">
-                    <label className="text-xs font-bold text-rose-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <label className="text-[11px] font-semibold text-rose-800 flex items-center gap-1.5">
                       <Droplets className="w-3.5 h-3.5 text-rose-600" /> Đường huyết (mmol/L)
                     </label>
                     <input
@@ -198,14 +211,14 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                       value={formData.bloodGlucose}
                       onChange={(e) => setFormData({ ...formData, bloodGlucose: e.target.value })}
                       placeholder="Ví dụ: 5.6"
-                      className="w-full bg-white border border-rose-200 rounded-xl py-2.5 px-3 text-slate-900 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-xs"
+                      className="w-full bg-white border border-rose-200 rounded-xl py-2 px-3 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-xs"
                     />
-                    <p className="text-[10px] text-rose-700/70 font-medium">Bình thường: 4.4 - 7.2 mmol/L</p>
+                    <p className="text-[10px] text-rose-700/75 font-normal">Bình thường: 4.4 - 7.2 mmol/L</p>
                   </div>
 
                   {/* Blood Pressure */}
                   <div className="col-span-2 sm:col-span-1 space-y-1.5 p-3 rounded-2xl bg-blue-50/60 border border-blue-200/80">
-                    <label className="text-xs font-bold text-blue-800 uppercase tracking-wider flex items-center gap-1.5">
+                    <label className="text-[11px] font-semibold text-blue-800 flex items-center gap-1.5">
                       <Activity className="w-3.5 h-3.5 text-blue-600" /> Huyết áp (mmHg)
                     </label>
                     <div className="flex items-center gap-1.5">
@@ -214,23 +227,23 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                         value={formData.bloodPressureSystolic}
                         onChange={(e) => setFormData({ ...formData, bloodPressureSystolic: e.target.value })}
                         placeholder="120"
-                        className="w-full bg-white border border-blue-200 rounded-xl py-2.5 px-2.5 text-slate-900 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs text-center"
+                        className="w-full bg-white border border-blue-200 rounded-xl py-2 px-2.5 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs text-center"
                       />
-                      <span className="text-slate-400 font-bold">/</span>
+                      <span className="text-slate-400 font-semibold text-xs">/</span>
                       <input
                         type="number"
                         value={formData.bloodPressureDiastolic}
                         onChange={(e) => setFormData({ ...formData, bloodPressureDiastolic: e.target.value })}
                         placeholder="80"
-                        className="w-full bg-white border border-blue-200 rounded-xl py-2.5 px-2.5 text-slate-900 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs text-center"
+                        className="w-full bg-white border border-blue-200 rounded-xl py-2 px-2.5 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-xs text-center"
                       />
                     </div>
-                    <p className="text-[10px] text-blue-700/70 font-medium">Chuẩn: 120/80 mmHg</p>
+                    <p className="text-[10px] text-blue-700/75 font-normal">Chuẩn: 120/80 mmHg</p>
                   </div>
 
                   {/* Heart Rate */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                       <Heart className="w-3.5 h-3.5 text-rose-500" /> Nhịp tim (BPM)
                     </label>
                     <input
@@ -238,13 +251,13 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                       value={formData.heartRate}
                       onChange={(e) => setFormData({ ...formData, heartRate: e.target.value })}
                       placeholder="75"
-                      className="w-full bg-white border border-slate-300 rounded-xl py-2.5 px-3.5 text-slate-900 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
+                      className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
                     />
                   </div>
 
                   {/* SpO2 */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                       <Activity className="w-3.5 h-3.5 text-teal-600" /> SpO2 (%)
                     </label>
                     <input
@@ -252,13 +265,13 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                       value={formData.spo2}
                       onChange={(e) => setFormData({ ...formData, spo2: e.target.value })}
                       placeholder="98"
-                      className="w-full bg-white border border-slate-300 rounded-xl py-2.5 px-3.5 text-slate-900 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
+                      className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
                     />
                   </div>
 
                   {/* Temperature */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                       <Thermometer className="w-3.5 h-3.5 text-amber-500" /> Thân nhiệt (°C)
                     </label>
                     <input
@@ -267,13 +280,13 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                       value={formData.temperature}
                       onChange={(e) => setFormData({ ...formData, temperature: e.target.value })}
                       placeholder="36.5"
-                      className="w-full bg-white border border-slate-300 rounded-xl py-2.5 px-3.5 text-slate-900 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
+                      className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
                     />
                   </div>
 
                   {/* Weight */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                       <Scale className="w-3.5 h-3.5 text-purple-500" /> Cân nặng (kg)
                     </label>
                     <input
@@ -282,13 +295,13 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                       value={formData.weight}
                       onChange={(e) => setFormData({ ...formData, weight: e.target.value })}
                       placeholder="65.0"
-                      className="w-full bg-white border border-slate-300 rounded-xl py-2.5 px-3.5 text-slate-900 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
+                      className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-slate-900 text-[13px] font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-xs"
                     />
                   </div>
                 </div>
 
                 {/* Daily Reminder Quick Switch */}
-                <div className="p-4 border border-slate-200 bg-slate-50 rounded-2xl space-y-3">
+                <div className="p-3.5 border border-slate-200 bg-slate-50 rounded-2xl space-y-2.5">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className={cn(
@@ -300,8 +313,8 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                         <Bell className="w-4 h-4" />
                       </div>
                       <div>
-                        <h3 className="text-xs font-bold text-slate-900">Bật nhắc đo sinh hiệu hàng ngày</h3>
-                        <p className="text-[11px] text-slate-500">Nhắc nhở kiểm tra chỉ số đúng giờ</p>
+                        <h3 className="text-[11.5px] font-semibold text-slate-900">Bật nhắc đo sinh hiệu hàng ngày</h3>
+                        <p className="text-[10.5px] text-slate-500">Nhắc nhở kiểm tra chỉ số đúng giờ</p>
                       </div>
                     </div>
                     
@@ -338,7 +351,7 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                               type="time"
                               value={reminderTime}
                               onChange={(e) => setReminderTime(e.target.value)}
-                              className="bg-transparent text-xs font-bold text-slate-900 outline-none border-none p-0 w-16"
+                              className="bg-transparent text-xs font-semibold text-slate-900 outline-none border-none p-0 w-16"
                             />
                           </div>
 
@@ -346,7 +359,7 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                             type="button"
                             onClick={handleSaveReminder}
                             disabled={savingReminder}
-                            className="px-3.5 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            className="px-3.5 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 rounded-xl text-[11px] font-semibold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                           >
                             {savingReminder ? (
                               <div className="w-3.5 h-3.5 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
@@ -364,11 +377,11 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
               </div>
 
               {/* Fixed Bottom Action Buttons Footer */}
-              <div className="p-4 sm:p-5 border-t border-slate-200 bg-white/95 backdrop-blur-md flex items-center gap-3 flex-shrink-0 pb-[calc(max(env(safe-area-inset-bottom,0px),16px))] shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
+              <div className="p-3.5 sm:p-4 border-t border-slate-200 bg-white/95 backdrop-blur-md flex items-center gap-3 flex-shrink-0 pb-[calc(max(env(safe-area-inset-bottom,0px),14px))] shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-1 bg-teal-600 hover:bg-teal-700 text-white py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 font-bold uppercase tracking-wider text-xs shadow-md hover:shadow-lg active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+                  className="flex-1 bg-teal-600 hover:bg-teal-700 text-white py-3 px-4 rounded-2xl flex items-center justify-center gap-2 font-semibold text-xs shadow-md hover:shadow-lg active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
                 >
                   {loading ? (
                     <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -383,7 +396,7 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 py-3.5 px-4 rounded-2xl flex items-center justify-center gap-2 font-bold uppercase tracking-wider text-xs shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer"
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 py-3 px-4 rounded-2xl flex items-center justify-center gap-2 font-semibold text-xs shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                   <span>Đóng</span>
@@ -391,7 +404,7 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
               </div>
             </form>
           </motion.div>
-        </div>
+        </motion.div>
       )}
     </AnimatePresence>
   );

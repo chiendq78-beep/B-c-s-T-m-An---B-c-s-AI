@@ -597,6 +597,44 @@ export const THERAPY_EXERCISES: TherapyExercise[] = [
       'Tập thể dục giữ cân nặng chuẩn',
       'Khởi động ngày mới'
     ]
+  },
+  {
+    id: 'ex-baduanjin',
+    title: 'Dưỡng Sinh Khí Công Bát Đoạn Cẩm (4 Mùa Tiết Khí)',
+    title_en: 'Baduanjin Eight-Section Brocade Qigong',
+    category: 'thothieng',
+    categoryLabel: 'Khí công',
+    categoryLabel_en: 'Qigong & Breath',
+    tag: 'Khí công dưỡng sinh 4 mùa',
+    tag_en: 'Seasonal Qigong',
+    duration: 20,
+    kcal: 130,
+    level: 'Nhẹ nhàng',
+    image: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&q=80&w=600',
+    description: 'Bộ 8 động tác khí công cổ truyền lưu thông 12 đường kinh lạc, kiện tỳ ích khí, bồi bổ nguyên khí hài hòa theo 24 tiết khí tự nhiên.',
+    description_en: 'Traditional 8-section therapeutic qigong cultivating vital energy, opening 12 meridians and nurturing organ balance.',
+    benefits: [
+      'Điều hòa tam tiêu, giải tỏa khí uất và ứ trệ lồng ngực',
+      'Kiện tỳ vị, hỗ trợ tiêu hóa và hấp thu dinh dưỡng tối ưu',
+      'Dưỡng thận tráng cốt, kéo giãn cột sống và tăng tuần hoàn máu toàn thân'
+    ],
+    steps: [
+      '1. Khởi thế & Thở đan điền: 2 phút (Đứng tấn tự nhiên, điều hòa tâm khí)',
+      '2. Đoạn 1 - Lưỡng thủ kình thiên lý tam tiêu: 3 phút (Hai tay chống trời nâng khí)',
+      '3. Đoạn 2 - Tả hữu khai cung tự như xạ điêu: 3 phút (Kéo cung hai bên mở ngực phế)',
+      '4. Đoạn 3 - Điều lý tỳ vị tu đơn cử: 3 phút (Một tay nâng một tay ấn kiện tỳ)',
+      '5. Đoạn 4 - Ngũ lao thất thương vãng hậu tiều: 3 phút (Quay đầu ngắm trăng thư giãn cổ gáy)',
+      '6. Thu thế & Dẫn khí quy nguyên: 6 phút (Hít thở sâu đưa khí về Đan Điền dưới)'
+    ],
+    aliases: [
+      'Bát Đoạn Cẩm',
+      'Khí công Bát Đoạn Cẩm',
+      'Dưỡng sinh khí công',
+      'Khí công dưỡng sinh',
+      'Baduanjin',
+      'Qigong',
+      'Khí công 4 mùa'
+    ]
   }
 ];
 

@@ -48,6 +48,11 @@ export default function HealthTrendsChartCard({
   const [vitalsList, setVitalsList] = useState<any[]>([]);
   const [journalsList, setJournalsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   // Fetch tracked vitals and journal activities from Firestore
   useEffect(() => {
@@ -112,7 +117,7 @@ export default function HealthTrendsChartCard({
           setJournalsList(rawJournals);
         }
       } catch (err) {
-        console.error("Error fetching health trends data:", err);
+        console.warn("Could not fetch cloud health trends data, using sample trend fallback:", err);
         generateDefaultFallback();
       } finally {
         setLoading(false);
@@ -390,7 +395,7 @@ export default function HealthTrendsChartCard({
   return (
     <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" id="home-health-trends-chart-section">
       {/* Header & Metric Switcher Tabs with medium-soft green background */}
-      <div className="bg-teal-100/70 border-b border-teal-200/90 px-4 sm:px-5 py-3 sm:py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+      <div className="bg-teal-100/70 border-b border-teal-200/90 px-4 sm:px-5 py-3 sm:py-3.5 flex flex-col gap-2.5">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-teal-200/60 flex items-center justify-center text-teal-700 border border-teal-300/80 shadow-xs">
             <Activity className="w-4 h-4 animate-pulse text-teal-700" />
@@ -399,14 +404,11 @@ export default function HealthTrendsChartCard({
             <h3 className="font-serif text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
               {t('trends.title')}
             </h3>
-            <p className="text-[8.5px] sm:text-[9px] text-teal-800 font-bold uppercase tracking-wider mt-0.5">
-              {t('trends.subtitle')}
-            </p>
           </div>
         </div>
 
         {/* Time Range Filter Pills */}
-        <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-teal-200 shadow-xs self-start md:self-auto">
+        <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-teal-200 shadow-xs self-center">
           {(['7d', '14d', '30d'] as const).map((r, rIdx) => (
             <button
               key={`trend-r-${r}-${rIdx}`}
@@ -547,119 +549,125 @@ export default function HealthTrendsChartCard({
         </div>
 
         {/* Recharts Area Container */}
-        <div className="w-full h-48 sm:h-56">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={filteredData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-              <defs>
-                <linearGradient id="heartRateGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.0} />
-                </linearGradient>
-                <linearGradient id="bpGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#06b6d4" stopOpacity={0.0} />
-                </linearGradient>
-                <linearGradient id="bpDiaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#14b8a6" stopOpacity={0.0} />
-                </linearGradient>
-                <linearGradient id="spo2Grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
-                </linearGradient>
-                <linearGradient id="activityGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.0} />
-                </linearGradient>
-              </defs>
+        <div className="w-full h-48 sm:h-56 min-h-[192px] min-w-0" style={{ minWidth: 0, minHeight: 192 }}>
+          {isMounted ? (
+            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={192}>
+              <AreaChart data={filteredData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="heartRateGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#f43f5e" stopOpacity={0.0} />
+                  </linearGradient>
+                  <linearGradient id="bpGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#06b6d4" stopOpacity={0.0} />
+                  </linearGradient>
+                  <linearGradient id="bpDiaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#14b8a6" stopOpacity={0.0} />
+                  </linearGradient>
+                  <linearGradient id="spo2Grad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                  </linearGradient>
+                  <linearGradient id="activityGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
 
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-              
-              <XAxis 
-                dataKey="dayLabel" 
-                tickLine={false} 
-                axisLine={false} 
-                stroke="#64748b" 
-                fontSize={10} 
-                dy={6}
-              />
-              
-              <YAxis 
-                stroke="#64748b" 
-                fontSize={10} 
-                tickLine={false} 
-                axisLine={false}
-                domain={
-                  activeMetric === 'heartRate' ? [50, 120] :
-                  activeMetric === 'bloodPressure' ? [60, 160] :
-                  activeMetric === 'spo2' ? [90, 100] :
-                  [0, 12]
-                }
-              />
-
-              <Tooltip content={<CustomTooltip />} />
-
-              {/* Reference Lines for Standard Ranges */}
-              {activeMetric === 'heartRate' && (
-                <>
-                  <ReferenceLine y={100} stroke="#f43f5e50" strokeDasharray="3 3" label={{ value: isEn ? 'Upper limit 100 BPM' : 'Giới hạn trên 100 BPM', fill: '#f43f5e', fontSize: 9, position: 'insideTopRight' }} />
-                  <ReferenceLine y={60} stroke="#10b98150" strokeDasharray="3 3" label={{ value: isEn ? 'Lower limit 60 BPM' : 'Giới hạn dưới 60 BPM', fill: '#10b981', fontSize: 9, position: 'insideBottomRight' }} />
-                </>
-              )}
-
-              {activeMetric === 'spo2' && (
-                <ReferenceLine y={95} stroke="#10b98160" strokeDasharray="3 3" label={{ value: isEn ? 'Safe threshold ≥ 95%' : 'Ngưỡng an toàn ≥ 95%', fill: '#10b981', fontSize: 9, position: 'insideTopRight' }} />
-              )}
-
-              {activeMetric === 'bloodPressure' ? (
-                <>
-                  <Area 
-                    type="monotone" 
-                    dataKey="bloodPressureSystolic" 
-                    stroke="#06b6d4" 
-                    strokeWidth={2.5} 
-                    fill="url(#bpGrad)" 
-                    name={isEn ? "Systolic" : "Tâm thu"}
-                  />
-                  <Area 
-                    type="monotone" 
-                    dataKey="bloodPressureDiastolic" 
-                    stroke="#14b8a6" 
-                    strokeWidth={2} 
-                    fill="url(#bpDiaGrad)" 
-                    name={isEn ? "Diastolic" : "Tâm trương"}
-                  />
-                </>
-              ) : activeMetric === 'activity' ? (
-                <>
-                  <Area 
-                    type="monotone" 
-                    dataKey="waterCups" 
-                    stroke="#8b5cf6" 
-                    strokeWidth={2.5} 
-                    fill="url(#activityGrad)" 
-                    name={isEn ? "Water (cups)" : "Nước (cốc)"}
-                  />
-                  <Area 
-                    type="monotone" 
-                    dataKey="sleepHours" 
-                    stroke="#38bdf8" 
-                    strokeWidth={2} 
-                    fillOpacity={0}
-                    name={isEn ? "Sleep (hours)" : "Giấc ngủ (giờ)"}
-                  />
-                </>
-              ) : (
-                <Area 
-                  type="monotone" 
-                  dataKey={curConfig.dataKey} 
-                  stroke={curConfig.color} 
-                  strokeWidth={2.5} 
-                  fill={`url(#${curConfig.gradientId})`} 
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                
+                <XAxis 
+                  dataKey="dayLabel" 
+                  tickLine={false} 
+                  axisLine={false} 
+                  stroke="#64748b" 
+                  fontSize={10} 
+                  dy={6}
                 />
-              )}
-            </AreaChart>
-          </ResponsiveContainer>
+                
+                <YAxis 
+                  stroke="#64748b" 
+                  fontSize={10} 
+                  tickLine={false} 
+                  axisLine={false}
+                  domain={
+                    activeMetric === 'heartRate' ? [50, 120] :
+                    activeMetric === 'bloodPressure' ? [60, 160] :
+                    activeMetric === 'spo2' ? [90, 100] :
+                    [0, 12]
+                  }
+                />
+
+                <Tooltip content={<CustomTooltip />} />
+
+                {/* Reference Lines for Standard Ranges */}
+                {activeMetric === 'heartRate' && (
+                  <>
+                    <ReferenceLine y={100} stroke="#f43f5e50" strokeDasharray="3 3" label={{ value: isEn ? 'Upper limit 100 BPM' : 'Giới hạn trên 100 BPM', fill: '#f43f5e', fontSize: 9, position: 'insideTopRight' }} />
+                    <ReferenceLine y={60} stroke="#10b98150" strokeDasharray="3 3" label={{ value: isEn ? 'Lower limit 60 BPM' : 'Giới hạn dưới 60 BPM', fill: '#10b981', fontSize: 9, position: 'insideBottomRight' }} />
+                  </>
+                )}
+
+                {activeMetric === 'spo2' && (
+                  <ReferenceLine y={95} stroke="#10b98160" strokeDasharray="3 3" label={{ value: isEn ? 'Safe threshold ≥ 95%' : 'Ngưỡng an toàn ≥ 95%', fill: '#10b981', fontSize: 9, position: 'insideTopRight' }} />
+                )}
+
+                {activeMetric === 'bloodPressure' ? (
+                  <>
+                    <Area 
+                      type="monotone" 
+                      dataKey="bloodPressureSystolic" 
+                      stroke="#06b6d4" 
+                      strokeWidth={2.5} 
+                      fill="url(#bpGrad)" 
+                      name={isEn ? "Systolic" : "Tâm thu"}
+                    />
+                    <Area 
+                      type="monotone" 
+                      dataKey="bloodPressureDiastolic" 
+                      stroke="#14b8a6" 
+                      strokeWidth={2} 
+                      fill="url(#bpDiaGrad)" 
+                      name={isEn ? "Diastolic" : "Tâm trương"}
+                    />
+                  </>
+                ) : activeMetric === 'activity' ? (
+                  <>
+                    <Area 
+                      type="monotone" 
+                      dataKey="waterCups" 
+                      stroke="#8b5cf6" 
+                      strokeWidth={2.5} 
+                      fill="url(#activityGrad)" 
+                      name={isEn ? "Water (cups)" : "Nước (cốc)"}
+                    />
+                    <Area 
+                      type="monotone" 
+                      dataKey="sleepHours" 
+                      stroke="#38bdf8" 
+                      strokeWidth={2} 
+                      fillOpacity={0}
+                      name={isEn ? "Sleep (hours)" : "Giấc ngủ (giờ)"}
+                    />
+                  </>
+                ) : (
+                  <Area 
+                    type="monotone" 
+                    dataKey={curConfig.dataKey} 
+                    stroke={curConfig.color} 
+                    strokeWidth={2.5} 
+                    fill={`url(#${curConfig.gradientId})`} 
+                  />
+                )}
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="w-full h-full min-h-[192px] flex items-center justify-center text-xs text-slate-400">
+              Đang tải biểu đồ...
+            </div>
+          )}
         </div>
 
         {/* Action Controls & Navigation Footer */}

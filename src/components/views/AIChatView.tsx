@@ -85,9 +85,29 @@ export default function AIChatView({
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
+  const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
+  const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textInputRef = useRef<HTMLInputElement>(null);
+  const messagesRef = useRef<Message[]>(messages);
+  const activeSessionIdRef = useRef<string | null>(activeSessionId);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
+
+  const showNotice = (msg: string) => {
+    setNoticeBanner(msg);
+    setTimeout(() => {
+      setNoticeBanner((curr) => (curr === msg ? null : curr));
+    }, 3500);
+  };
 
   const scrollToBottom = (behavior: ScrollBehavior = 'smooth') => {
     if (scrollRef.current) {
@@ -101,6 +121,19 @@ export default function AIChatView({
   useEffect(() => {
     scrollToBottom('smooth');
   }, [messages, isTyping]);
+
+  // Keep latest messages visible when mobile soft keyboard opens/resizes viewport
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const handleViewportResize = () => {
+      if (document.activeElement === textInputRef.current) {
+        setTimeout(() => scrollToBottom('auto'), 60);
+      }
+    };
+    vv.addEventListener('resize', handleViewportResize);
+    return () => vv.removeEventListener('resize', handleViewportResize);
+  }, []);
 
   const handleScroll = () => {
     if (!scrollRef.current) return;
@@ -202,7 +235,7 @@ export default function AIChatView({
 
   const handleMicClick = () => {
     if (!speechSupported || !recognition) {
-      alert("Trình duyệt của bạn chưa hỗ trợ nhận diện giọng nói (Web Speech API). Hãy thử bằng Google Chrome hoặc Microsoft Edge.");
+      showNotice("Trình duyệt chưa hỗ trợ nhập giọng nói. Bạn hãy gõ câu hỏi vào ô chat nhé.");
       return;
     }
 
@@ -217,7 +250,7 @@ export default function AIChatView({
     }
   };
 
-  // Helper to parse Firestore date
+  // Helper to parse Firestore or localStorage date safely
   const parseFirestoreDate = (val: any): Date => {
     if (!val) return new Date();
     if (typeof val.toDate === 'function') return val.toDate();
@@ -226,29 +259,49 @@ export default function AIChatView({
     return isNaN(parsed.getTime()) ? new Date() : parsed;
   };
 
-  // Load chat history from Firestore
+  const readGuestSessions = (): ChatSession[] => {
+    try {
+      const local = localStorage.getItem('guest_ai_chat_sessions');
+      if (!local) return [];
+      const parsed = JSON.parse(local);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter((s: any) => s && typeof s === 'object' && Array.isArray(s.messages) && s.messages.length > 0)
+        .map((s: any) => ({
+          id: String(s.id || `guest_${Date.now()}`),
+          title: String(s.title || 'Tư vấn sức khỏe AI'),
+          updatedAt: parseFirestoreDate(s.updatedAt),
+          createdAt: s.createdAt ? parseFirestoreDate(s.createdAt) : undefined,
+          messages: s.messages.map((m: any) => ({
+            role: m?.role === 'user' ? ('user' as const) : ('model' as const),
+            content: String(m?.content || ''),
+            timestamp: parseFirestoreDate(m?.timestamp)
+          }))
+        }));
+    } catch (e) {
+      console.error("Error reading local guest chat sessions:", e);
+      return [];
+    }
+  };
+
+  const writeGuestSessions = (list: ChatSession[]) => {
+    try {
+      localStorage.setItem('guest_ai_chat_sessions', JSON.stringify(list));
+    } catch (e) {
+      console.warn("Local guest chat storage unavailable:", e);
+    }
+  };
+
+  // Load chat history from Firestore (or localStorage in Guest mode)
   const loadSessions = async () => {
-    if (!user) {
-      // If user is guest, check localStorage
-      try {
-        const local = localStorage.getItem('guest_ai_chat_sessions');
-        if (local) {
-          const parsed = JSON.parse(local);
-          const formatted = parsed.map((s: any) => ({
-            ...s,
-            updatedAt: new Date(s.updatedAt),
-            messages: (s.messages || []).map((m: any) => ({
-              ...m,
-              timestamp: new Date(m.timestamp)
-            }))
-          }));
-          setSessions(formatted);
-          if (formatted.length > 0 && messages.length === 0 && !activeSessionId) {
-            selectSession(formatted[0]);
-          }
-        }
-      } catch (e) {
-        console.error("Error reading local guest chat sessions:", e);
+    const isGuest = !user || user.isAnonymous;
+    if (isGuest) {
+      const formatted = readGuestSessions();
+      setSessions(formatted);
+      if (formatted.length > 0 && messagesRef.current.length === 0 && !activeSessionIdRef.current) {
+        selectSession(formatted[0]);
+      } else if (formatted.length === 0 && messagesRef.current.length === 0) {
+        startNewChat();
       }
       return;
     }
@@ -313,21 +366,28 @@ export default function AIChatView({
 
   // Set default initial greeting if empty
   useEffect(() => {
-    if (messages.length === 0 && !activeSessionId && sessions.length === 0) {
+    if (messagesRef.current.length === 0 && !activeSessionIdRef.current && sessions.length === 0) {
       startNewChat();
     }
   }, [profile]);
 
   const startNewChat = () => {
+    activeSessionIdRef.current = null;
     setActiveSessionId(null);
-    const userName = profile?.fullName ? profile.fullName.split(' ')[0] : 'bạn';
-    setMessages([
+    const isGuestUser = !user || user.isAnonymous;
+    const rawName = profile?.fullName?.trim();
+    const userName = !isGuestUser && rawName && rawName !== 'Người dùng'
+      ? rawName.split(' ')[0]
+      : 'bạn';
+    const welcomeMsgs: Message[] = [
       {
         role: 'model',
         content: `Xin chào ${userName}! Tôi là **Bác sĩ Trực tuyến AI**. Bạn đang cảm thấy như thế nào hoặc có triệu chứng nào cần phân tích chuyên sâu hôm nay?`,
         timestamp: new Date()
       }
-    ]);
+    ];
+    messagesRef.current = welcomeMsgs;
+    setMessages(welcomeMsgs);
     setSuggestions([
       "Tư vấn giảm đau đầu, mất ngủ",
       "Thảo dược thanh nhiệt, mát gan",
@@ -338,6 +398,8 @@ export default function AIChatView({
   };
 
   const selectSession = (session: ChatSession) => {
+    activeSessionIdRef.current = session.id;
+    messagesRef.current = session.messages;
     setActiveSessionId(session.id);
     setMessages(session.messages);
     setSuggestions([]);
@@ -346,25 +408,33 @@ export default function AIChatView({
 
   const deleteSession = async (e: React.MouseEvent, sessionId: string) => {
     e.stopPropagation();
-    if (!window.confirm("Bạn có chắc chắn muốn xóa cuộc hội thoại tư vấn này khỏi lịch sử Firestore?")) {
+    if (confirmDeleteSessionId !== sessionId) {
+      setConfirmDeleteSessionId(sessionId);
+      setTimeout(() => {
+        setConfirmDeleteSessionId((curr) => (curr === sessionId ? null : curr));
+      }, 3000);
       return;
     }
-    
+    setConfirmDeleteSessionId(null);
+
     try {
-      if (user) {
+      const isGuest = !user || user.isAnonymous;
+      if (!isGuest) {
         try {
           await deleteDoc(doc(db, 'chats', sessionId));
         } catch (error) {
-          handleFirestoreError(error, OperationType.DELETE, `chats/${sessionId}`);
+          console.warn("Firestore delete warning:", error);
         }
-      } else {
-        // Guest mode removal
-        const updated = sessions.filter(s => s.id !== sessionId);
-        localStorage.setItem('guest_ai_chat_sessions', JSON.stringify(updated));
       }
 
-      setSessions(prev => prev.filter(s => s.id !== sessionId));
-      if (activeSessionId === sessionId) {
+      setSessions(prev => {
+        const updated = prev.filter(s => s.id !== sessionId);
+        if (isGuest) {
+          writeGuestSessions(updated);
+        }
+        return updated;
+      });
+      if (activeSessionIdRef.current === sessionId) {
         startNewChat();
       }
     } catch (error) {
@@ -387,7 +457,8 @@ export default function AIChatView({
 
     const newTitle = editingTitle.trim();
     try {
-      if (user) {
+      const isGuest = !user || user.isAnonymous;
+      if (!isGuest) {
         const sessionRef = doc(db, 'chats', sessionId);
         try {
           await updateDoc(sessionRef, {
@@ -395,8 +466,11 @@ export default function AIChatView({
             updatedAt: serverTimestamp()
           });
         } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `chats/${sessionId}`);
+          console.warn("Firestore rename warning:", error);
         }
+      } else {
+        const updated = sessions.map(s => s.id === sessionId ? { ...s, title: newTitle } : s);
+        localStorage.setItem('guest_ai_chat_sessions', JSON.stringify(updated));
       }
       setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: newTitle } : s));
       setEditingSessionId(null);
@@ -480,10 +554,12 @@ export default function AIChatView({
       autoTitle = 'Tư vấn sức khỏe AI';
     }
 
-    if (!user) {
-      // Save locally for guest users
+    const isGuest = !user || user.isAnonymous;
+
+    if (isGuest) {
+      // Save locally for guest / anonymous users using refs & functional updater
       try {
-        const guestSessionId = activeSessionId || `guest_${Date.now()}`;
+        const guestSessionId = activeSessionIdRef.current || `guest_${Date.now()}`;
         const newSession: ChatSession = {
           id: guestSessionId,
           title: autoTitle,
@@ -492,13 +568,17 @@ export default function AIChatView({
           createdAt: new Date()
         };
 
-        const existing = sessions.filter(s => s.id !== guestSessionId);
-        const updated = [newSession, ...existing];
-        setSessions(updated);
-        localStorage.setItem('guest_ai_chat_sessions', JSON.stringify(updated));
-        if (!activeSessionId) {
+        if (!activeSessionIdRef.current) {
+          activeSessionIdRef.current = guestSessionId;
           setActiveSessionId(guestSessionId);
         }
+
+        setSessions((prev) => {
+          const existing = prev.filter(s => s.id !== guestSessionId);
+          const updated = [newSession, ...existing];
+          writeGuestSessions(updated);
+          return updated;
+        });
         setSavingStatus('saved');
         setTimeout(() => setSavingStatus(null), 2500);
       } catch (err) {
@@ -536,7 +616,7 @@ export default function AIChatView({
           setSavingStatus('saved');
           setTimeout(() => setSavingStatus(null), 2500);
         } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `chats/${activeSessionId}`);
+          console.warn("Firestore chat update error, falling back locally:", error);
           setSavingStatus('error');
         }
       } else {
@@ -554,29 +634,39 @@ export default function AIChatView({
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
           });
+          const newId = docRef.id;
+          setActiveSessionId(newId);
+          
+          // Add to active sessions list
+          const createdSession: ChatSession = {
+            id: newId,
+            title: autoTitle,
+            messages: newMessages,
+            updatedAt: new Date(),
+            createdAt: new Date()
+          };
+          setSessions(prev => [createdSession, ...prev]);
+          setSavingStatus('saved');
+          setTimeout(() => setSavingStatus(null), 2500);
         } catch (error) {
-          handleFirestoreError(error, OperationType.CREATE, 'chats');
+          console.warn("Firestore chat create error, falling back to local session:", error);
+          const fallbackId = `local_${Date.now()}`;
+          const fallbackSession: ChatSession = {
+            id: fallbackId,
+            title: autoTitle,
+            messages: newMessages,
+            updatedAt: new Date(),
+            createdAt: new Date()
+          };
+          setSessions(prev => [fallbackSession, ...prev]);
+          localStorage.setItem('guest_ai_chat_sessions', JSON.stringify([fallbackSession, ...sessions]));
+          setActiveSessionId(fallbackId);
           setSavingStatus('error');
           return;
         }
-
-        const newId = docRef.id;
-        setActiveSessionId(newId);
-        
-        // Add to active sessions list
-        const createdSession: ChatSession = {
-          id: newId,
-          title: autoTitle,
-          messages: newMessages,
-          updatedAt: new Date(),
-          createdAt: new Date()
-        };
-        setSessions(prev => [createdSession, ...prev]);
-        setSavingStatus('saved');
-        setTimeout(() => setSavingStatus(null), 2500);
       }
     } catch (error) {
-      console.error("Error saving chat session to Firestore:", error);
+      console.error("Error saving chat session:", error);
       setSavingStatus('error');
     }
   };
@@ -586,29 +676,36 @@ export default function AIChatView({
       clearTimeout(sendTimeoutRef.current);
       sendTimeoutRef.current = null;
     }
-    const textToSend = customInput || input;
-    if (!textToSend.trim() || isTyping) return;
+    const rawText = typeof customInput === 'string' ? customInput : inputRef.current;
+    const textToSend = (rawText || '').trim();
+    if (!textToSend || isTypingRef.current) return;
 
     const userMessage: Message = {
       role: 'user',
-      content: textToSend.trim(),
+      content: textToSend,
       timestamp: new Date()
     };
 
-    const updatedMessages = [...messages, userMessage];
+    const updatedMessages = [...messagesRef.current, userMessage];
+    messagesRef.current = updatedMessages;
     setMessages(updatedMessages);
     setInput('');
+    inputRef.current = '';
     setSuggestions([]);
+    isTypingRef.current = true;
     setIsTyping(true);
 
     try {
       const history = updatedMessages.map(m => ({
         role: m.role,
-        parts: [{ text: m.content }]
+        parts: [{ text: String(m.content || '') }]
       }));
 
       const response = await chatWithAI(textToSend, history);
-      
+      if (!response || typeof response !== 'string') {
+        throw new Error("Không nhận được nội dung phản hồi từ Bác sĩ AI.");
+      }
+
       const modelMessage: Message = {
         role: 'model',
         content: response,
@@ -616,8 +713,13 @@ export default function AIChatView({
       };
 
       const finalMessages = [...updatedMessages, modelMessage];
+      messagesRef.current = finalMessages;
       setMessages(finalMessages);
-      await saveMessageToFirestore(finalMessages);
+      try {
+        await saveMessageToFirestore(finalMessages);
+      } catch (saveErr) {
+        console.warn("Chat saved to memory only (storage failed):", saveErr);
+      }
 
       // Generate context-aware suggestions
       const newSuggestions: string[] = [];
@@ -633,17 +735,26 @@ export default function AIChatView({
         newSuggestions.push('Phân tích nguyên nhân gốc rễ', 'Mẹo bồi bổ khí huyết tại nhà', 'Thực đơn dinh dưỡng phù hợp');
       }
       setSuggestions(newSuggestions);
-    } catch (error) {
+    } catch (error: any) {
       console.error("AI Chat error:", error);
+      const errDetail = error?.message && !String(error.message).includes('HTTP error')
+        ? `\n\n_(Chi tiết: ${error.message})_`
+        : '';
       const errorMessage: Message = {
         role: 'model',
-        content: "Xin lỗi, đã xảy ra lỗi kết nối với máy chủ AI. Bạn vui lòng thử lại câu hỏi sau giây lát.",
+        content: `Xin lỗi, đã xảy ra lỗi kết nối với máy chủ AI. Bạn vui lòng thử lại câu hỏi sau giây lát.${errDetail}`,
         timestamp: new Date()
       };
       const finalWithErr = [...updatedMessages, errorMessage];
+      messagesRef.current = finalWithErr;
       setMessages(finalWithErr);
-      await saveMessageToFirestore(finalWithErr);
+      try {
+        await saveMessageToFirestore(finalWithErr);
+      } catch (e) {
+        console.warn("Could not save error state:", e);
+      }
     } finally {
+      isTypingRef.current = false;
       setIsTyping(false);
     }
   };
@@ -707,8 +818,9 @@ export default function AIChatView({
 
           {/* New Chat Button */}
           <button 
+            type="button"
             onClick={startNewChat}
-            className="w-8 h-8 sm:w-auto flex items-center justify-center gap-1.5 px-0 sm:px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white text-xs font-medium transition-all active:scale-95 shadow-sm cursor-pointer shrink-0"
+            className="w-8 h-8 sm:w-auto flex items-center justify-center gap-1.5 px-0 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 hover:text-slate-900 text-xs font-medium transition-all active:scale-95 shadow-xs cursor-pointer shrink-0"
             title="Bắt đầu cuộc tư vấn mới"
           >
             <Plus className="w-3.5 h-3.5 text-primary" />
@@ -717,6 +829,7 @@ export default function AIChatView({
 
           {/* History Drawer Trigger */}
           <button 
+            type="button"
             onClick={() => setIsHistoryOpen(true)}
             className={cn(
               "flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl border transition-all active:scale-95 shadow-xs cursor-pointer whitespace-nowrap shrink-0",
@@ -737,8 +850,9 @@ export default function AIChatView({
           {/* Maximize / Restore Toggle */}
           {onToggleMaximize && (
             <button
+              type="button"
               onClick={onToggleMaximize}
-              className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white transition-all border border-white/10 cursor-pointer shrink-0"
+              className="hidden sm:flex w-8 h-8 items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-all border border-slate-200 cursor-pointer shrink-0"
               title={isMaximized ? "Thu nhỏ cửa sổ" : "Phóng to toàn màn hình"}
             >
               {isMaximized ? (
@@ -751,9 +865,11 @@ export default function AIChatView({
 
           {onClose && (
             <button
+              type="button"
               onClick={onClose}
               className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition-all border border-slate-200 cursor-pointer shrink-0"
               title="Đóng cửa sổ Bác sĩ AI"
+              aria-label="Đóng cửa sổ Bác sĩ AI"
             >
               <X className="w-4 h-4" />
             </button>
@@ -893,31 +1009,40 @@ export default function AIChatView({
                                     </span>
                                   </div>
 
-                                  <div className="flex items-center gap-1 opacity-0 group-hover/item:opacity-100 transition-opacity">
+                                  <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover/item:opacity-100 transition-opacity">
                                     <button 
+                                      type="button"
                                       onClick={(e) => handleCopyConsultation(e, session)}
-                                      className="p-1 rounded-lg hover:bg-white/10 text-text-dim hover:text-white transition-all"
+                                      className="p-1.5 rounded-lg hover:bg-slate-200/70 text-text-dim hover:text-slate-900 transition-all"
                                       title="Sao chép toàn bộ tư vấn"
                                     >
                                       {copiedSessionId === session.id ? (
-                                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                        <Check className="w-3.5 h-3.5 text-emerald-500" />
                                       ) : (
                                         <Copy className="w-3.5 h-3.5" />
                                       )}
                                     </button>
                                     <button 
+                                      type="button"
                                       onClick={(e) => handleStartRename(e, session)}
-                                      className="p-1 rounded-lg hover:bg-white/10 text-text-dim hover:text-white transition-all"
+                                      className="p-1.5 rounded-lg hover:bg-slate-200/70 text-text-dim hover:text-slate-900 transition-all"
                                       title="Đổi tên chủ đề"
                                     >
                                       <Edit2 className="w-3.5 h-3.5" />
                                     </button>
                                     <button 
+                                      type="button"
                                       onClick={(e) => deleteSession(e, session.id)}
-                                      className="p-1 rounded-lg hover:bg-rose-500/20 text-text-dim hover:text-rose-400 transition-all"
-                                      title="Xóa khỏi Firestore"
+                                      className={cn(
+                                        "p-1.5 rounded-lg transition-all text-[10px] font-bold flex items-center gap-1",
+                                        confirmDeleteSessionId === session.id
+                                          ? "bg-rose-600 text-white px-2"
+                                          : "hover:bg-rose-500/20 text-text-dim hover:text-rose-500"
+                                      )}
+                                      title={confirmDeleteSessionId === session.id ? "Bấm lần nữa để xác nhận xóa" : "Xóa hội thoại"}
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
+                                      {confirmDeleteSessionId === session.id && <span>Xóa?</span>}
                                     </button>
                                   </div>
                                 </div>
@@ -931,11 +1056,12 @@ export default function AIChatView({
                                       onChange={(e) => setEditingTitle(e.target.value)}
                                       onKeyDown={(e) => e.key === 'Enter' && handleSaveRename(e as any, session.id)}
                                       autoFocus
-                                      className="flex-1 bg-black/40 border border-primary rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
+                                      className="flex-1 bg-white border border-primary rounded-lg px-2 py-1 text-xs text-slate-900 focus:outline-none"
                                     />
                                     <button 
+                                      type="button"
                                       onClick={(e) => handleSaveRename(e, session.id)}
-                                      className="px-2 py-1 rounded-lg bg-primary text-bg text-[10px] font-bold"
+                                      className="px-2 py-1 rounded-lg bg-primary text-force-white text-[10px] font-bold"
                                     >
                                       Lưu
                                     </button>
@@ -1097,7 +1223,21 @@ export default function AIChatView({
       </AnimatePresence>
 
       {/* Input Area */}
-      <div className="shrink-0 p-3 sm:p-4 bg-panel border-t border-border shadow-[0_-8px_25px_rgba(0,0,0,0.1)] pb-[calc(max(env(safe-area-inset-bottom,0px),8px)+0.75rem)] z-30">
+      <div className="shrink-0 p-3 sm:p-4 bg-panel border-t border-border shadow-[0_-8px_25px_rgba(0,0,0,0.08)] pb-[calc(max(env(safe-area-inset-bottom,0px),8px)+0.75rem)] z-30">
+        {noticeBanner && (
+          <div className="mb-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-2">
+            <span>{noticeBanner}</span>
+            <button
+              type="button"
+              onClick={() => setNoticeBanner(null)}
+              className="text-amber-700 hover:text-amber-950 font-bold shrink-0 cursor-pointer"
+              aria-label="Đóng thông báo"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Quick Suggestion Chips with horizontal scroll */}
         <AnimatePresence>
           {suggestions.length > 0 && !isTyping && (
@@ -1112,7 +1252,7 @@ export default function AIChatView({
                   key={i}
                   type="button"
                   onClick={() => handleSend(s)}
-                  className="bg-primary/10 border border-primary/25 text-primary hover:bg-primary/20 hover:border-primary/40 px-3 py-1 rounded-full text-[11px] sm:text-xs font-medium transition-all active:scale-95 whitespace-nowrap shadow-xs shrink-0 cursor-pointer"
+                  className="bg-primary/10 border border-primary/25 text-primary hover:bg-primary/20 hover:border-primary/40 px-3 py-1.5 rounded-full text-xs font-medium transition-all active:scale-95 whitespace-nowrap shadow-xs shrink-0 cursor-pointer"
                 >
                   {s}
                 </button>
@@ -1121,15 +1261,21 @@ export default function AIChatView({
           )}
         </AnimatePresence>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSend();
+          }}
+          className="flex items-center gap-2 sm:gap-2.5"
+        >
           {/* Voice to Text Button */}
           <button 
             type="button"
             onClick={handleMicClick}
             className={cn(
-              "w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl transition-all border shrink-0 cursor-pointer",
+              "w-11 h-11 flex items-center justify-center rounded-xl transition-all border shrink-0 cursor-pointer",
               !speechSupported 
-                ? "bg-slate-100 text-slate-400 cursor-not-allowed border-transparent"
+                ? "bg-slate-100 text-slate-400 border-slate-200"
                 : isRecording
                 ? "bg-rose-500/20 text-rose-500 border-rose-500/40 animate-pulse shadow-md"
                 : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200"
@@ -1142,37 +1288,50 @@ export default function AIChatView({
                 : "Nói chuyện bằng giọng nói (Tự động gửi cho Bác sĩ AI khi dứt lời)"
             }
           >
-            <Mic className={cn("w-4 h-4 sm:w-5 sm:h-5", isRecording && "scale-110 text-rose-500 animate-pulse")} />
+            <Mic className={cn("w-4.5 h-4.5 sm:w-5 sm:h-5", isRecording && "scale-110 text-rose-500 animate-pulse")} />
           </button>
 
           {/* Text Input */}
           <div className="flex-1 relative min-w-0">
             <input 
+              ref={textInputRef}
               type="text"
+              enterKeyHint="send"
+              autoComplete="off"
+              autoCorrect="on"
+              autoCapitalize="sentences"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder={isRecording ? "Đang lắng nghe... Nói xong sẽ tự động hỏi Bác sĩ AI" : "Nhập triệu chứng, câu hỏi hoặc thắc mắc y khoa..."}
+              onFocus={() => setTimeout(() => scrollToBottom('smooth'), 220)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              placeholder={isRecording ? "Đang lắng nghe... Nói xong sẽ tự động hỏi Bác sĩ AI" : "Nhập triệu chứng, câu hỏi y khoa..."}
               className={cn(
-                "w-full bg-slate-50 border rounded-xl py-2.5 sm:py-3 pl-3.5 pr-11 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all shadow-inner border-slate-200",
+                "w-full h-11 bg-slate-50 border rounded-xl px-3.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:bg-white transition-all shadow-inner border-slate-200 select-text",
                 isRecording ? "border-rose-400 ring-2 ring-rose-400/30" : ""
               )}
             />
-            <button 
-              type="button"
-              onClick={() => handleSend()}
-              disabled={!input.trim() || isTyping}
-              className={cn(
-                "absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer",
-                input.trim() && !isTyping 
-                  ? "bg-teal-600 hover:bg-teal-700 text-force-white shadow-sm hover:scale-105 active:scale-95" 
-                  : "text-slate-400 opacity-40 cursor-not-allowed"
-              )}
-            >
-              <Send className="w-3.5 h-3.5 fill-current" />
-            </button>
           </div>
-        </div>
+
+          {/* Dedicated Mobile-Friendly Submit Button */}
+          <button 
+            type="submit"
+            disabled={!input.trim() || isTyping}
+            aria-label="Gửi tin nhắn"
+            className={cn(
+              "w-11 h-11 rounded-xl flex items-center justify-center transition-all shrink-0 cursor-pointer",
+              input.trim() && !isTyping 
+                ? "bg-teal-600 hover:bg-teal-700 text-force-white shadow-sm active:scale-95" 
+                : "bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed"
+            )}
+          >
+            <Send className="w-4.5 h-4.5 fill-current" />
+          </button>
+        </form>
 
         <p className="text-[9.5px] sm:text-[10px] text-center text-teal-800 mt-2 font-normal tracking-wide">
           Trò chuyện sức khỏe với BS A.I • Thông tin mang tính chất tham khảo chuyên môn

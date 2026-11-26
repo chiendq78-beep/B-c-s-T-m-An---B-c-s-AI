@@ -3,7 +3,7 @@ import path from "path";
 import dotenv from "dotenv";
 import https from "https";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
+import { GoogleGenAI, Type } from "@google/genai";
 
 dotenv.config();
 
@@ -48,33 +48,16 @@ app.get("/api/health", (req, res) => {
 });
 
 // Configure Gemini on Backend Server (Keep process.env.GEMINI_API_KEY secure)
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: {
+    headers: {
+      "User-Agent": "aistudio-build",
+    },
+  },
+});
 
-const generationConfig = {
-  temperature: 0.7,
-  topP: 0.95,
-  topK: 40,
-  maxOutputTokens: 2048,
-};
-
-const safetySettings = [
-  {
-    category: HarmCategory.HARM_CATEGORY_HARASSMENT,
-    threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
-  },
-  {
-    category: HarmCategory.HARM_CATEGORY_HATE_SPEECH,
-    threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
-  },
-  {
-    category: HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
-    threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
-  },
-  {
-    category: HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
-    threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
-  },
-];
+const MODEL_CANDIDATES = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"] as const;
 
 const SYSTEM_PROMPT = `
 Bạn là Bác sĩ Tâm An, một trợ lý y tế AI thông minh và thân thiện. 
@@ -102,41 +85,75 @@ app.post("/api/chat", async (req, res) => {
       return res.status(400).json({ error: "Message is required" });
     }
 
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash" });
-    const chat = model.startChat({
-      generationConfig,
-      safetySettings,
-      history: [
-        { role: "user", parts: [{ text: SYSTEM_PROMPT }] },
-        { role: "model", parts: [{ text: "Tôi hiểu. Tôi đã sẵn sàng hỗ trợ người dùng với tư cách là Bác sĩ Tâm An." }] },
-        ...history,
-      ],
-    });
+    // Clean and validate conversation history: Gemini requires strictly alternating user/model turns
+    // and history must start with 'user' and end with 'model' before calling sendMessage.
+    const cleanHistory: { role: "user" | "model"; parts: { text: string }[] }[] = [];
+    let lastRole: "user" | "model" | null = null;
 
-    const result = await chat.sendMessage(message);
-    const reply = result.response.text();
+    for (const item of history) {
+      const role: "user" | "model" = item.role === "model" ? "model" : "user";
+      const text = item.parts?.[0]?.text || "";
+      if (!text.trim()) continue;
+
+      if (role !== lastRole) {
+        cleanHistory.push({ role, parts: [{ text }] });
+        lastRole = role;
+      } else if (cleanHistory.length > 0) {
+        // Merge consecutive parts with same role
+        cleanHistory[cleanHistory.length - 1].parts[0].text += `\n${text}`;
+      }
+    }
+
+    // Ensure conversation history starts with a user turn (drop any leading welcome model message)
+    while (cleanHistory.length > 0 && cleanHistory[0].role !== "user") {
+      cleanHistory.shift();
+    }
+
+    // Ensure conversation history does NOT end with user before calling sendMessage
+    while (cleanHistory.length > 0 && cleanHistory[cleanHistory.length - 1].role === "user") {
+      cleanHistory.pop();
+    }
+
+    let reply = "";
+    let lastError: any = null;
+
+    for (const modelName of MODEL_CANDIDATES) {
+      try {
+        const chat = ai.chats.create({
+          model: modelName,
+          history: cleanHistory,
+          config: {
+            systemInstruction: SYSTEM_PROMPT,
+          },
+        });
+
+        const result = await chat.sendMessage({ message });
+        reply = (result.text ?? "").trim();
+        if (reply) break;
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`Model candidate ${modelName} failed, trying next:`, err?.message || err);
+      }
+    }
+
+    if (!reply) {
+      throw lastError || new Error("Không thể kết nối đến máy chủ AI");
+    }
+
     res.json({ reply });
   } catch (error: any) {
     console.error("Express /api/chat error:", error);
-    res.status(500).json({ error: error.message || "Internal server error" });
+    res.status(500).json({ error: error?.message || "Internal server error" });
   }
 });
 
-// 2. POST /api/identify - Secure herb identification
+// 2. POST /api/identify-herb - Secure herb identification
 app.post("/api/identify-herb", async (req, res) => {
   try {
     const { base64Image } = req.body;
     if (!base64Image) {
       return res.status(400).json({ error: "Image is required" });
     }
-
-    const model = genAI.getGenerativeModel({ 
-      model: "gemini-3.5-flash",
-      generationConfig: {
-        ...generationConfig,
-        responseMimeType: "application/json",
-      }
-    });
 
     const prompt = `Nhận diện cây thuốc trong hình ảnh này. 
     Trả về kết quả dưới dạng JSON với cấu trúc sau:
@@ -154,19 +171,56 @@ app.post("/api/identify-herb", async (req, res) => {
     Nếu không nhận diện được hoặc không phải cây thuốc, hãy đặt "identified": false và để các trường khác là null hoặc chuỗi trống.
     CHỈ trả về JSON, không thêm văn bản nào khác.`;
 
-    const part = {
+    const imagePart = {
       inlineData: {
         data: base64Image,
-        mimeType: "image/jpeg"
+        mimeType: "image/jpeg",
       },
     };
 
-    const result = await model.generateContent([prompt, part]);
-    const responseText = result.response.text();
+    let responseText = "";
+    let lastError: any = null;
+
+    for (const modelName of MODEL_CANDIDATES) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: { parts: [{ text: prompt }, imagePart] },
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                name_vi: { type: Type.STRING, nullable: true },
+                name_scientific: { type: Type.STRING, nullable: true },
+                family: { type: Type.STRING, nullable: true },
+                partUsed: { type: Type.STRING, nullable: true },
+                benefits: { type: Type.ARRAY, items: { type: Type.STRING } },
+                usage: { type: Type.STRING, nullable: true },
+                dosage: { type: Type.STRING, nullable: true },
+                contraindications: { type: Type.ARRAY, items: { type: Type.STRING } },
+                identified: { type: Type.BOOLEAN },
+              },
+              required: ["identified"],
+            },
+          },
+        });
+        responseText = (response.text ?? "").trim();
+        if (responseText) break;
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`Model candidate ${modelName} failed for identify-herb, trying next:`, err?.message || err);
+      }
+    }
+
+    if (!responseText) {
+      throw lastError || new Error("Không thể nhận diện dược liệu qua AI");
+    }
+
     res.json({ result: responseText });
   } catch (error: any) {
     console.error("Express /api/identify-herb error:", error);
-    res.status(500).json({ error: error.message || "Internal server error" });
+    res.status(500).json({ error: error?.message || "Internal server error" });
   }
 });
 
@@ -174,14 +228,6 @@ app.post("/api/identify-herb", async (req, res) => {
 app.post("/api/suggest-herbs", async (req, res) => {
   try {
     const { symptoms, mood, energy, sleep, notes, vitals } = req.body;
-    
-    const model = genAI.getGenerativeModel({ 
-      model: "gemini-2.5-flash",
-      generationConfig: {
-        ...generationConfig,
-        responseMimeType: "application/json",
-      }
-    });
 
     const prompt = `Bạn là Bác sĩ Y học Cổ truyền và Dược liệu học Việt Nam (Bác sĩ Tâm An).
 Dựa trên thông tin triệu chứng sức khỏe ghi nhận trong ngày của người dùng:
@@ -215,17 +261,73 @@ Trả về kết quả chuẩn JSON theo schema sau:
 }
 CHỈ trả về JSON hợp lệ, không kèm bất kỳ giải thích ngoài.`;
 
-    const result = await model.generateContent(prompt);
-    const responseText = result.response.text();
+    let responseText = "";
+    let lastError: any = null;
+
+    for (const modelName of MODEL_CANDIDATES) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                analysis: { type: Type.STRING },
+                recommendedHerbs: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      name_vi: { type: Type.STRING },
+                      name_scientific: { type: Type.STRING },
+                      nature: { type: Type.STRING },
+                      mechanism: { type: Type.STRING },
+                      remedyTitle: { type: Type.STRING },
+                      ingredients: { type: Type.ARRAY, items: { type: Type.STRING } },
+                      preparation: { type: Type.STRING },
+                      dosage: { type: Type.STRING },
+                      bestTime: { type: Type.STRING },
+                      precautions: { type: Type.STRING },
+                    },
+                  },
+                },
+                lifestyleTip: { type: Type.STRING },
+              },
+              required: ["analysis", "recommendedHerbs", "lifestyleTip"],
+            },
+          },
+        });
+        responseText = (response.text ?? "").trim();
+        if (responseText) break;
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`Model candidate ${modelName} failed for suggest-herbs, trying next:`, err?.message || err);
+      }
+    }
+
+    if (!responseText) {
+      throw lastError || new Error("Không thể gợi ý dược liệu qua AI");
+    }
+
     res.json({ result: responseText });
   } catch (error: any) {
     console.error("Express /api/suggest-herbs error:", error);
-    res.status(500).json({ error: error.message || "Internal server error" });
+    res.status(500).json({ error: error?.message || "Internal server error" });
   }
 });
 
 // Vite or Static assets integration
 async function main() {
+  // Statically serve anatomical images and media assets
+  const publicPath = path.join(process.cwd(), "public");
+  const srcAssetsPath = path.join(process.cwd(), "src", "assets");
+  
+  app.use("/assets", express.static(path.join(publicPath, "assets")));
+  app.use("/src/assets", express.static(srcAssetsPath));
+  app.use("/src/assets", express.static(path.join(publicPath, "src", "assets")));
+
   if (process.env.NODE_ENV !== "production") {
     // Development Mode
     const vite = await createViteServer({
@@ -237,7 +339,12 @@ async function main() {
   } else {
     // Production Mode
     const distPath = path.join(process.cwd(), "dist");
+    app.use("/assets/images", express.static(path.join(publicPath, "assets", "images")));
+    app.use("/src/assets/images", express.static(path.join(publicPath, "assets", "images")));
+    app.use("/src/assets/images", express.static(path.join(srcAssetsPath, "images")));
+    app.use("/assets", express.static(path.join(distPath, "assets")));
     app.use(express.static(distPath));
+    
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });

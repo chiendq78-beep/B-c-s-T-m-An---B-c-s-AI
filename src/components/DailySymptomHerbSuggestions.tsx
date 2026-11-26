@@ -708,21 +708,34 @@ export default function DailySymptomHerbSuggestions() {
                 {/* Top Herb Banner */}
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
                   {/* Herb Image & Badge */}
-                  <div className="md:col-span-4 h-48 md:h-auto min-h-[160px] rounded-2xl overflow-hidden relative border border-white/10 group">
+                  <div className="md:col-span-4 h-48 md:h-auto min-h-[160px] rounded-2xl overflow-hidden relative bg-white border border-slate-200 group" data-image-overlay="true">
                     <img 
                       src={herb.image} 
                       alt={herb.name_vi}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90 group-hover:opacity-100"
+                      className="w-full h-full object-cover bg-white group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/20" />
                     
-                    <span className="absolute top-3 left-3 text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-primary text-bg shadow-md">
+                    <span 
+                      className="absolute top-3 left-3 text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full bg-slate-950/80 !text-white text-force-white herb-overlay-text border border-white/30 shadow-md z-10"
+                      style={{ color: '#FFFFFF' }}
+                      data-image-overlay="true"
+                    >
                       Dược liệu tuyển chọn
                     </span>
 
-                    <div className="absolute bottom-3 left-3 right-3 text-left">
-                      <p className="text-[8px] font-mono font-bold text-primary uppercase tracking-widest">Họ thực vật</p>
-                      <p className="text-xs text-white font-medium truncate">{herb.family}</p>
+                    <div className="absolute bottom-3 left-3 right-3 text-left z-10 bg-slate-950/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/25" data-image-overlay="true">
+                      <p 
+                        className="text-[8px] font-mono font-bold !text-white text-force-white herb-overlay-text uppercase tracking-widest drop-shadow-sm opacity-90"
+                        style={{ color: '#FFFFFF' }}
+                      >
+                        Họ thực vật
+                      </p>
+                      <p 
+                        className="text-xs !text-white text-force-white herb-overlay-text font-medium truncate drop-shadow-sm"
+                        style={{ color: '#FFFFFF' }}
+                      >
+                        {herb.family}
+                      </p>
                     </div>
                   </div>
 

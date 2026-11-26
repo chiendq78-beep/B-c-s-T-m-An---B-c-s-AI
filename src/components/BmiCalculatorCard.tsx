@@ -366,7 +366,7 @@ export default function BmiCalculatorCard() {
             type="button"
             onClick={() => setStandard('asian')}
             className={cn(
-              "px-2.5 py-1 rounded-md text-[9.5px] font-bold uppercase tracking-wider transition-all cursor-pointer",
+              "px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wide transition-all cursor-pointer",
               standard === 'asian'
                 ? "bg-teal-700 text-white-pure shadow-xs"
                 : "text-slate-600 hover:text-slate-900"
@@ -379,7 +379,7 @@ export default function BmiCalculatorCard() {
             type="button"
             onClick={() => setStandard('who')}
             className={cn(
-              "px-2.5 py-1 rounded-md text-[9.5px] font-bold uppercase tracking-wider transition-all cursor-pointer",
+              "px-2.5 py-1 rounded-md text-[10px] font-bold tracking-wide transition-all cursor-pointer",
               standard === 'who'
                 ? "bg-teal-700 text-white-pure shadow-xs"
                 : "text-slate-600 hover:text-slate-900"

@@ -102,11 +102,35 @@ class ReminderService {
     }
 
     try {
-      const permission = await Notification.requestPermission();
+      let permission: NotificationPermission;
+      if (typeof Notification.requestPermission === 'function') {
+        const res = Notification.requestPermission();
+        if (res && typeof (res as any).then === 'function') {
+          permission = await res;
+        } else {
+          permission = await new Promise<NotificationPermission>((resolve) => {
+            Notification.requestPermission((p) => resolve(p));
+          });
+        }
+      } else {
+        permission = Notification.permission;
+      }
+
       if (permission === 'granted') {
+        // Ensure Service Worker is ready
+        if ('serviceWorker' in navigator) {
+          try {
+            const reg = await navigator.serviceWorker.ready;
+            this.swRegistration = reg;
+          } catch (e) {
+            console.warn('SW ready wait error:', e);
+          }
+        }
+
         this.showNotification(
-          '🔔 Đã kích hoạt thông báo chạy ngầm',
-          'Bác sĩ Tâm An sẽ nhắc nhở bạn uống thuốc, đo chỉ số và uống nước đúng giờ ngay cả khi đóng ứng dụng.'
+          '🔔 Đã kích hoạt thông báo trên điện thoại',
+          'Bác sĩ Tâm An sẽ nhắc nhở bạn uống thuốc, đo chỉ số và uống nước đúng giờ ngay cả khi đóng ứng dụng.',
+          'perm-granted-welcome'
         );
       }
       return permission;
@@ -123,13 +147,24 @@ class ReminderService {
     return Notification.permission;
   }
 
-  public updateWaterConfig(enabled: boolean, intervalMinutes: number) {
+  public updateWaterConfig(enabled: boolean, intervalMinutes: number, forceReset: boolean = false) {
+    const prevEnabled = this.waterEnabled;
+    const prevInterval = this.waterIntervalMinutes;
     this.waterEnabled = enabled;
     this.waterIntervalMinutes = intervalMinutes;
+
     if (enabled) {
-      this.nextWaterTimestamp = Date.now() + (intervalMinutes * 60 * 1000);
-      localStorage.setItem('waterReminderNextTimestamp', String(this.nextWaterTimestamp));
-      // Do not push premature notification: wait until nextWaterTimestamp arrives
+      const existing = localStorage.getItem('waterReminderNextTimestamp');
+      const existingTs = existing ? parseInt(existing, 10) : 0;
+      const now = Date.now();
+
+      // If already has a valid future timestamp, keep it unless forceReset or interval changed
+      if (!forceReset && existingTs > now && prevEnabled === enabled && prevInterval === intervalMinutes) {
+        this.nextWaterTimestamp = existingTs;
+      } else {
+        this.nextWaterTimestamp = now + (intervalMinutes * 60 * 1000);
+        localStorage.setItem('waterReminderNextTimestamp', String(this.nextWaterTimestamp));
+      }
     } else {
       this.nextWaterTimestamp = 0;
       localStorage.removeItem('waterReminderNextTimestamp');
@@ -599,63 +634,37 @@ class ReminderService {
       detail: newNotif
     }));
 
-    // 4. Native Browser / Device Notification
-    const options: any = {
-      body,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      tag,
-      vibrate: [200, 100, 200, 100, 200],
-      requireInteraction: true,
-      renotify: true,
-      data: { url: '/', type, id: newNotif.id }
-    };
-
-    // Deliver to mobile system notification shade via Service Worker (Android / iOS PWA / Desktop)
+    // 4. Native Browser / Device Notification (Status Bar & Notification Drawer)
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
       const fullIconUrl = `${window.location.origin}/icon-192.png`;
       const fullBadgeUrl = `${window.location.origin}/icon-192.png`;
-      const swOptions = {
-        ...options,
+      const swOptions: any = {
+        body,
         icon: fullIconUrl,
-        badge: fullBadgeUrl
+        badge: fullBadgeUrl,
+        tag: tag || `health-${Date.now()}`,
+        vibrate: [300, 150, 300, 150, 300],
+        requireInteraction: true,
+        renotify: true,
+        silent: false,
+        data: { url: '/', type, id: newNotif.id }
       };
 
       if ('serviceWorker' in navigator) {
-        // 1. Post to active controller for instant dispatch
-        if (navigator.serviceWorker.controller) {
-          try {
-            navigator.serviceWorker.controller.postMessage({
-              type: 'TRIGGER_NOTIFICATION',
-              title,
-              body,
-              icon: fullIconUrl,
-              badge: fullBadgeUrl,
-              tag,
-              data: options.data
-            });
-          } catch (e) {
-            console.warn('postMessage to controller failed:', e);
-          }
-        }
-
-        // 2. Direct showNotification via ready registration
+        // Direct showNotification via ready registration (standard path on Android Chrome / PWA)
         navigator.serviceWorker.ready.then((reg) => {
           this.swRegistration = reg;
-          reg.showNotification(title, swOptions).catch((err) => {
-            console.warn('reg.showNotification error, falling back:', err);
-            this.fallbackNotification(title, swOptions);
-          });
-        }).catch(() => {
-          navigator.serviceWorker.getRegistration().then((reg) => {
-            if (reg) {
-              reg.showNotification(title, swOptions).catch(() => this.fallbackNotification(title, swOptions));
-            } else {
+          if (reg && typeof reg.showNotification === 'function') {
+            reg.showNotification(title, swOptions).catch((err) => {
+              console.warn('reg.showNotification error, falling back:', err);
               this.fallbackNotification(title, swOptions);
-            }
-          }).catch(() => {
+            });
+          } else {
             this.fallbackNotification(title, swOptions);
-          });
+          }
+        }).catch((err) => {
+          console.warn('navigator.serviceWorker.ready error:', err);
+          this.fallbackNotification(title, swOptions);
         });
       } else {
         this.fallbackNotification(title, swOptions);

@@ -60,7 +60,10 @@ export default function NotificationCenterModal({
   // Back gesture listener
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('notification-center-modal', onClose);
+    const unregister = registerModal('notification-center-modal', onClose, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Trung tâm thông báo'
+    });
     const handleBack = (e: Event) => {
       e.preventDefault();
       onClose();
@@ -141,13 +144,25 @@ export default function NotificationCenterModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-0 sm:p-4 bg-slate-900/35 backdrop-blur-xs animate-in fade-in duration-200">
+    <motion.div 
+      key="notification-center-modal-overlay"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      data-modal="true" 
+      role="dialog" 
+      aria-modal="true" 
+      className="fixed inset-0 z-[110] flex items-center justify-center p-0 sm:p-4 bg-slate-900/40"
+    >
+      <div onClick={onClose} className="absolute inset-0 cursor-pointer" />
       <motion.div
-        initial={{ scale: 0.97, opacity: 0, y: 10 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.97, opacity: 0, y: 10 }}
-        transition={{ duration: 0.18 }}
-        className="bg-[#FAF9F5] rounded-none sm:rounded-3xl w-full h-full sm:max-w-2xl sm:max-h-[90vh] overflow-hidden flex flex-col shadow-2xl border-0 sm:border sm:border-slate-200"
+        key="notification-center-modal-card"
+        initial={{ x: '100%', opacity: 0.95 }}
+        animate={{ x: 0, opacity: 1 }}
+        exit={{ x: '100%', opacity: 0 }}
+        transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+        className="relative bg-white rounded-none sm:rounded-3xl w-full h-full sm:max-w-2xl sm:max-h-[90vh] overflow-hidden flex flex-col shadow-2xl border-0 sm:border sm:border-slate-200 z-10 will-change-transform"
       >
         {/* ========================================================================= */}
         {/* HEADER BAR (Streamlined, Light White Background, Green Text)              */}
@@ -289,7 +304,7 @@ export default function NotificationCenterModal({
         {/* ========================================================================= */}
         {/* NOTIFICATIONS LIST (Color-coded by category: Medication, Water, Vitals)   */}
         {/* ========================================================================= */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-2.5 bg-[#FAF9F5]">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-2.5 bg-white">
           {filteredNotifications.length === 0 ? (
             <div className="text-center py-10 px-4 space-y-2.5 bg-white rounded-2xl border border-dashed border-slate-200 shadow-2xs">
               <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center mx-auto shadow-2xs">
@@ -660,6 +675,6 @@ export default function NotificationCenterModal({
           )}
         </AnimatePresence>
       </motion.div>
-    </div>
+    </motion.div>
   );
 }

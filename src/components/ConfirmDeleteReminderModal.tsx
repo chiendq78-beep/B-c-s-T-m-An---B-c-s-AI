@@ -29,7 +29,10 @@ export default function ConfirmDeleteReminderModal({
   useEffect(() => {
     if (!isOpen || !reminder || isDeleting) return;
 
-    const unregister = registerModal('confirm-delete-reminder-modal', onClose);
+    const unregister = registerModal('confirm-delete-reminder-modal', onClose, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Xác nhận xóa nhắc nhở'
+    });
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -63,11 +66,11 @@ export default function ConfirmDeleteReminderModal({
 
           <motion.div
             key="confirm-delete-reminder-dialog-box"
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden z-10"
+            initial={{ x: '100%', opacity: 0.95 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: '100%', opacity: 0 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+            className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden z-10 will-change-transform"
           >
           {/* Header Bar */}
           <div className="p-5 pb-4 border-b border-slate-100 flex items-start justify-between bg-rose-50/50">

@@ -3,16 +3,15 @@ import {
   ZoomIn, 
   ZoomOut, 
   RotateCcw, 
-  Layers, 
   Maximize2, 
   Info, 
   Sparkles,
-  Camera,
-  Activity,
-  CheckCircle2
+  CheckCircle2,
+  Loader2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AnatomyPartData } from '../../data/anatomyData';
+import { getAnatomyCandidateUrls, resolveAnatomyImageUrl } from '../../utils/anatomyImageResolver';
 
 interface AnatomyIllustrationViewerProps {
   part: AnatomyPartData;
@@ -23,15 +22,36 @@ export default function AnatomyIllustrationViewer({
   part,
   onAskAI
 }: AnatomyIllustrationViewerProps) {
-  const [viewMode, setViewMode] = useState<'diagram' | 'medical_photo' | 'xray'>('diagram');
+  const [viewMode, setViewMode] = useState<'diagram' | 'medical_photo'>('diagram');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [selectedStructureIdx, setSelectedStructureIdx] = useState<number | null>(null);
   const [showLabels, setShowLabels] = useState<boolean>(true);
-  const [imgError, setImgError] = useState<boolean>(false);
+
+  const [photoCandidates, setPhotoCandidates] = useState<string[]>(() => 
+    getAnatomyCandidateUrls(part.illustrationUrl)
+  );
+  const [candidateIdx, setCandidateIdx] = useState<number>(0);
+  const [photoLoading, setPhotoLoading] = useState<boolean>(true);
+  const [photoError, setPhotoError] = useState<boolean>(false);
 
   useEffect(() => {
-    setImgError(false);
-  }, [part.id]);
+    const list = getAnatomyCandidateUrls(part.illustrationUrl);
+    setPhotoCandidates(list);
+    setCandidateIdx(0);
+    setPhotoLoading(true);
+    setPhotoError(false);
+  }, [part.id, part.illustrationUrl]);
+
+  const handlePhotoError = () => {
+    if (candidateIdx + 1 < photoCandidates.length) {
+      setCandidateIdx(prev => prev + 1);
+    } else {
+      setPhotoError(true);
+      setPhotoLoading(false);
+    }
+  };
+
+  const currentPhotoSrc = photoCandidates[candidateIdx] || resolveAnatomyImageUrl(part.illustrationUrl);
 
   // Helper to render customized SVG anatomical diagrams per organ system
   const renderVectorDiagram = () => {
@@ -479,45 +499,30 @@ export default function AnatomyIllustrationViewer({
     <div className="bg-[#faf8f5] rounded-2xl overflow-hidden border border-[#e8e2d8] shadow-sm flex flex-col">
       {/* Top Controls Bar */}
       <div className="px-3 sm:px-4 py-2 sm:py-2.5 bg-[#f5f2eb] border-b border-[#e8e2d8] flex flex-col md:flex-row md:items-center md:justify-between gap-2">
-        {/* Mode Selector Tabs (Luôn hiện đầy đủ cả 3 tab chia đều) */}
-        <div className="grid grid-cols-3 md:flex items-center gap-1 bg-[#ede8df] p-1 rounded-xl border border-[#ded7cb] w-full md:w-auto">
+        {/* Mode Selector Tabs (2 tab: Sơ đồ Giải Phẫu & Ảnh Y Khoa Chuẩn) */}
+        <div className="grid grid-cols-2 md:flex items-center gap-1 bg-[#ede8df] p-1 rounded-xl border border-[#ded7cb] w-full md:w-auto">
           <button
             type="button"
             onClick={() => setViewMode('diagram')}
-            className={`flex-1 justify-center px-1 sm:px-2.5 py-1.5 rounded-lg text-[9.5px] sm:text-[10.5px] md:text-[11px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap min-w-0 ${
+            className={`flex-1 justify-center px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-[10.5px] md:text-[11px] font-semibold flex items-center transition-all cursor-pointer whitespace-nowrap min-w-0 ${
               viewMode === 'diagram'
                 ? 'bg-teal-600 text-white shadow-xs font-bold'
                 : 'text-slate-700 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
-            <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
             <span className="truncate">Sơ đồ Giải Phẫu</span>
           </button>
 
           <button
             type="button"
             onClick={() => setViewMode('medical_photo')}
-            className={`flex-1 justify-center px-1 sm:px-2.5 py-1.5 rounded-lg text-[9.5px] sm:text-[10.5px] md:text-[11px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap min-w-0 ${
+            className={`flex-1 justify-center px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] sm:text-[10.5px] md:text-[11px] font-semibold flex items-center transition-all cursor-pointer whitespace-nowrap min-w-0 ${
               viewMode === 'medical_photo'
                 ? 'bg-teal-600 text-white shadow-xs font-bold'
                 : 'text-slate-700 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
-            <Camera className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
             <span className="truncate">Ảnh Y Khoa Chuẩn</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode('xray')}
-            className={`flex-1 justify-center px-1 sm:px-2.5 py-1.5 rounded-lg text-[9.5px] sm:text-[10.5px] md:text-[11px] font-semibold flex items-center gap-1 sm:gap-1.5 transition-all cursor-pointer whitespace-nowrap min-w-0 ${
-              viewMode === 'xray'
-                ? 'bg-teal-600 text-white shadow-xs font-bold'
-                : 'text-slate-700 hover:text-slate-900 hover:bg-white/60'
-            }`}
-          >
-            <Activity className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span className="truncate">Mặt Cắt X-Quang</span>
           </button>
         </div>
 
@@ -577,24 +582,50 @@ export default function AnatomyIllustrationViewer({
           {viewMode === 'diagram' && renderVectorDiagram()}
 
           {viewMode === 'medical_photo' && (
-            <div className="relative w-full h-full flex items-center justify-center">
-              {!imgError ? (
-                <img
-                  src={part.illustrationUrl}
-                  alt={part.name_vi}
-                  referrerPolicy="no-referrer"
-                  onError={() => setImgError(true)}
-                  className="max-h-full max-w-full object-contain rounded-xl shadow-md border border-[#e8e2d8] bg-white"
-                />
+            <div className="relative w-full h-full flex flex-col items-center justify-center p-1 sm:p-2">
+              {!photoError ? (
+                <div className="relative max-h-full max-w-full flex items-center justify-center group">
+                  {photoLoading && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-100/90 backdrop-blur-xs rounded-xl z-10 space-y-2 p-4">
+                      <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
+                      <span className="text-xs text-slate-700 font-medium">Đang nạp ảnh y khoa chuẩn...</span>
+                    </div>
+                  )}
+                  <img
+                    src={currentPhotoSrc}
+                    alt={part.name_vi}
+                    referrerPolicy="no-referrer"
+                    onLoad={() => setPhotoLoading(false)}
+                    onError={handlePhotoError}
+                    className="max-h-[240px] sm:max-h-[320px] md:max-h-[360px] w-auto max-w-full object-contain rounded-xl shadow-md border border-[#e8e2d8] bg-white transition-opacity duration-300"
+                    style={{ opacity: photoLoading ? 0 : 1 }}
+                  />
+                </div>
               ) : (
-                renderVectorDiagram()
+                <div className="flex flex-col items-center justify-center p-5 text-center max-w-sm mx-auto bg-slate-900 text-white rounded-2xl border border-slate-800 shadow-xl space-y-3">
+                  <div className="w-11 h-11 rounded-2xl bg-teal-500/20 text-teal-400 flex items-center justify-center border border-teal-500/30">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <h4 className="font-bold text-xs sm:text-sm text-white">ẢNH CHỤP Y KHOA TIÊU CHUẨN</h4>
+                    <p className="text-[11px] text-teal-300 font-mono italic">{part.name_latin || part.name_en || part.code}</p>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    Ảnh mẫu giải phẫu y khoa cho {part.name_vi} đang được kết nối. Nhấn nút bên dưới để tải lại.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCandidateIdx(0);
+                      setPhotoError(false);
+                      setPhotoLoading(true);
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs cursor-pointer shadow-md active:scale-95 transition-all"
+                  >
+                    Tải lại ảnh y khoa
+                  </button>
+                </div>
               )}
-            </div>
-          )}
-
-          {viewMode === 'xray' && (
-            <div className="relative w-full h-full flex items-center justify-center filter contrast-125 brightness-95">
-              {renderVectorDiagram()}
             </div>
           )}
         </motion.div>

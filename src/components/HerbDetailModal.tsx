@@ -49,7 +49,10 @@ export default function HerbDetailModal({ herb, onClose, onFilterBySymptom }: He
   // Register modal back press
   useEffect(() => {
     if (!herb) return;
-    const unregister = registerModal('herb-detail-modal', onClose);
+    const unregister = registerModal('herb-detail-modal', onClose, {
+      pageTitle: 'Dược liệu',
+      modalName: 'Chi tiết dược liệu'
+    });
     const handleBack = (e: Event) => {
       e.preventDefault();
       onClose();
@@ -117,7 +120,7 @@ export default function HerbDetailModal({ herb, onClose, onFilterBySymptom }: He
   const natureStyle = NATURE_COLOR_MAP[herb.nature] || NATURE_COLOR_MAP['Bình'];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">
+    <div data-modal="true" role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">
       <motion.div 
         initial={{ opacity: 0, scale: 0.96, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -175,40 +178,41 @@ export default function HerbDetailModal({ herb, onClose, onFilterBySymptom }: He
 
         {/* Scrollable Modal Content */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
-          {/* Hero Banner with Botanical Image */}
-          <div className="relative rounded-2xl overflow-hidden border border-border shadow-md bg-slate-100 min-h-[170px] sm:min-h-[190px]">
+          {/* Herb Image Showcase - Clean, bright, white background */}
+          <div className="relative rounded-2xl overflow-hidden border border-slate-200/90 shadow-sm bg-white h-56 sm:h-68 w-full">
             <img 
               src={herb.image} 
-              alt={herb.name_vi}
-              className="w-full h-full object-cover absolute inset-0 opacity-95 brightness-[1.02] contrast-[1.02]" 
+              alt={herb.name_vi} 
+              className="w-full h-full object-cover bg-white brightness-[1.08] contrast-[1.03] saturate-[1.06]" 
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/25 to-transparent" />
-            
-            <div className="relative z-10 p-5 flex flex-col justify-end min-h-[170px] sm:min-h-[190px] space-y-1.5">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-teal-800 bg-white/90 px-2 py-0.5 rounded border border-teal-200/80 shadow-xs backdrop-blur-md">
-                  {herb.family}
-                </span>
-                {isEn ? (
-                  <span className="text-xs font-semibold tracking-wide text-teal-900 bg-white/90 px-2.5 py-0.5 rounded border border-teal-200/80 shadow-xs backdrop-blur-md">
-                    {herb.name_vi}
-                  </span>
-                ) : (
-                  herb.name_en && (
-                    <span className="text-xs font-semibold tracking-wide text-amber-900 bg-white/90 px-2.5 py-0.5 rounded border border-amber-200/80 shadow-xs backdrop-blur-md">
-                      {herb.name_en}
-                    </span>
-                  )
-                )}
-              </div>
+          </div>
 
-              <h2 className="font-serif text-2xl sm:text-3xl italic font-bold text-white tracking-wide">
-                {isEn ? (herb.name_en || herb.name_vi) : herb.name_vi}
-              </h2>
-              
-              <p className="text-xs text-white/90 italic font-mono drop-shadow-sm">
-                {herb.name_scientific} • {isEn ? "Part used: " : "Bộ phận dùng: "}<span className="text-white font-medium">{herb.partUsed}</span>
-              </p>
+          {/* Herb Title & Botanical Identification Card */}
+          <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-lg border border-teal-200/80 shadow-2xs">
+                {herb.family}
+              </span>
+              {herb.name_en && (
+                <span className="text-xs font-semibold tracking-wide text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-lg border border-slate-200">
+                  {herb.name_en}
+                </span>
+              )}
+            </div>
+
+            <h2 className="font-serif text-2xl sm:text-3xl italic font-bold text-slate-900 tracking-tight">
+              {isEn ? (herb.name_en || herb.name_vi) : herb.name_vi}
+            </h2>
+
+            <div className="text-xs sm:text-[13px] text-slate-600 flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-0.5 leading-relaxed">
+              <span className="italic font-mono text-teal-700 font-medium">
+                {herb.name_scientific}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="text-slate-700">
+                <strong className="text-slate-900 font-semibold">{isEn ? "Part used: " : "Bộ phận dùng: "}</strong>
+                {herb.partUsed}
+              </span>
             </div>
           </div>
 

@@ -2,6 +2,9 @@ export async function chatWithAI(
   message: string, 
   history: { role: "user" | "model"; parts: { text: string }[] }[] = []
 ): Promise<string> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 45000);
+
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
@@ -9,6 +12,7 @@ export async function chatWithAI(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ message, history }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -17,10 +21,18 @@ export async function chatWithAI(
     }
 
     const data = await response.json();
+    if (!data || typeof data.reply !== "string" || !data.reply.trim()) {
+      throw new Error("Máy chủ AI không trả về nội dung phản hồi.");
+    }
     return data.reply;
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.name === "AbortError") {
+      throw new Error("Kết nối tới Bác sĩ AI quá thời gian chờ. Vui lòng thử lại.");
+    }
     console.error("Failed to chat with AI on backend proxy:", error);
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

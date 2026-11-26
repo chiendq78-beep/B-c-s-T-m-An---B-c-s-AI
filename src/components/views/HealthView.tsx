@@ -46,6 +46,7 @@ import {
 const THERAPY_PROGRAMS = [
   {
     id: 'prog-spine-14d',
+    exerciseId: 'hero-yoga-spine',
     title: 'Lộ Trình 14 Ngày Chữa Lành Cột Sống',
     category: 'Cột sống & Đĩa đệm',
     days: 14,
@@ -58,6 +59,7 @@ const THERAPY_PROGRAMS = [
   },
   {
     id: 'prog-cardio-21d',
+    exerciseId: 'ex-cardio-flow',
     title: 'Liệu Trình 21 Ngày Tăng Sức Bền Tim Mạch',
     category: 'Tuần hoàn & Tim',
     days: 21,
@@ -70,6 +72,7 @@ const THERAPY_PROGRAMS = [
   },
   {
     id: 'prog-sleep-7d',
+    exerciseId: 'ex-meditation-breathing',
     title: 'Khóa 7 Ngày Cải Thiện Giấc Ngủ & Giải Tỏa Lo Âu',
     category: 'Thần kinh & Giấc ngủ',
     days: 7,
@@ -79,6 +82,19 @@ const THERAPY_PROGRAMS = [
     level: 'Nhẹ nhàng',
     image: 'https://images.unsplash.com/photo-1591228127791-8e2eaef098d3?auto=format&fit=crop&q=80&w=500',
     desc: 'Bài tập kéo giãn trước khi ngủ kết hợp âm thanh thiền định giúp chìm vào giấc ngủ sâu.'
+  },
+  {
+    id: 'prog-seasonal-qigong-28d',
+    exerciseId: 'ex-baduanjin',
+    title: 'Dưỡng Sinh Khí Công Bát Đoạn Cẩm 4 Mùa',
+    category: 'Khí công & Kinh lạc',
+    days: 28,
+    dailyMinutes: 20,
+    totalSessions: 28,
+    completedSessions: 1,
+    level: 'Dưỡng sinh cổ truyền',
+    image: 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?auto=format&fit=crop&q=80&w=600',
+    desc: 'Khơi thông 12 đường kinh lạc chính, bồi dưỡng ngũ tạng và hòa hợp nguyên khí theo 24 tiết khí tự nhiên.'
   }
 ];
 
@@ -145,23 +161,14 @@ export default function HealthView({ targetExercise, onClearTargetExercise }: He
     return () => window.removeEventListener('app-reset-to-root', handleResetToRoot);
   }, []);
 
-  // Register banner notice dismissal in modal manager
+  // Register banner notice dismissal in modal manager (Tầng 1)
   useEffect(() => {
     if (!linkedNotice) return;
-    return registerModal('health-linked-notice', () => setLinkedNotice(null));
+    return registerModal('health-linked-notice', () => setLinkedNotice(null), {
+      pageTitle: 'Luyện tập',
+      modalName: 'Thông báo liên kết'
+    });
   }, [linkedNotice]);
-
-  // Sub-tabs (Giáo trình Trị liệu hoặc Lịch sử luyện tập -> quay lại Cho bạn hôm nay)
-  useEffect(() => {
-    if (activeExercise || subTab === 'today') return;
-    return registerModal('health-subtab', () => setSubTab('today'));
-  }, [activeExercise, subTab]);
-
-  // Bộ lọc bài tập khi đang ở tab Cho bạn hôm nay -> quay lại Tất cả
-  useEffect(() => {
-    if (activeExercise || selectedFilter === 'all') return;
-    return registerModal('health-filter', () => setSelectedFilter('all'));
-  }, [activeExercise, selectedFilter]);
 
   // Listen for target exercise from props or custom event
   useEffect(() => {
@@ -258,7 +265,7 @@ export default function HealthView({ targetExercise, onClearTargetExercise }: He
   const featuredExercise = THERAPY_EXERCISES[0];
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 bg-bg min-h-full pb-36">
+    <div className="p-4 sm:p-6 space-y-6 bg-white min-h-full pb-36">
       {/* 1. Header with Title */}
       <div className="space-y-1">
         <div className="flex items-center gap-1.5 text-teal-700 font-bold text-[11px] uppercase tracking-wider">
@@ -593,7 +600,10 @@ export default function HealthView({ targetExercise, onClearTargetExercise }: He
                   </div>
 
                   <button
-                    onClick={() => startExercise(featuredExercise)}
+                    onClick={() => {
+                      const ex = findTherapyExercise(prog.exerciseId) || featuredExercise;
+                      startExercise(ex);
+                    }}
                     className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-force-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-xs transition-all shrink-0 cursor-pointer self-start sm:self-auto"
                   >
                     {isEn ? "Practice" : "Thực hành"}

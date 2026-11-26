@@ -155,16 +155,21 @@ self.addEventListener('message', (event) => {
   }
 
   if (data.type === 'TRIGGER_NOTIFICATION') {
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: data.icon || '/icon-192.png',
-      badge: data.badge || '/icon-192.png',
-      tag: data.tag || 'general-notification',
-      renotify: true,
-      vibrate: data.vibrate || [200, 100, 200, 100, 200],
-      requireInteraction: true,
-      data: data.data || { url: '/' }
-    });
+    try {
+      self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: data.icon || '/icon-192.png',
+        badge: data.badge || '/icon-192.png',
+        tag: data.tag || `notification-${Date.now()}`,
+        renotify: true,
+        vibrate: data.vibrate || [300, 150, 300, 150, 300],
+        requireInteraction: true,
+        silent: false,
+        data: data.data || { url: '/' }
+      });
+    } catch (err) {
+      console.warn('SW TRIGGER_NOTIFICATION error:', err);
+    }
   }
 });
 

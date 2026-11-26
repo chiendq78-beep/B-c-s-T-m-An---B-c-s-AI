@@ -257,40 +257,38 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
     }
   };
 
-  // Sync settings when changed
+  // Sync settings when changed (both guest and authenticated user)
   useEffect(() => {
+    localStorage.setItem('waterReminderEnabled', String(waterReminderEnabled));
     if (user) {
       localStorage.setItem(`waterReminderEnabled_${user.uid}`, String(waterReminderEnabled));
-      localStorage.setItem('waterReminderEnabled', String(waterReminderEnabled));
     }
   }, [waterReminderEnabled, user]);
 
   useEffect(() => {
+    localStorage.setItem('waterReminderInterval', String(waterReminderInterval));
     if (user) {
       localStorage.setItem(`waterReminderInterval_${user.uid}`, String(waterReminderInterval));
-      localStorage.setItem('waterReminderInterval', String(waterReminderInterval));
     }
   }, [waterReminderInterval, user]);
 
-  // Load configuration based on logged-in user
+  // Load configuration based on logged-in user or guest
   useEffect(() => {
-    if (user) {
-      const savedEnabled = localStorage.getItem(`waterReminderEnabled_${user.uid}`);
-      setWaterReminderEnabled(savedEnabled ? savedEnabled === 'true' : false);
-      const savedInterval = localStorage.getItem(`waterReminderInterval_${user.uid}`);
-      const val = savedInterval ? parseFloat(savedInterval) : 60;
-      setWaterReminderInterval(val === 30 ? 60 : val);
+    const keyEnabled = user ? `waterReminderEnabled_${user.uid}` : 'waterReminderEnabled';
+    const savedEnabled = localStorage.getItem(keyEnabled) ?? localStorage.getItem('waterReminderEnabled');
+    if (savedEnabled !== null) {
+      setWaterReminderEnabled(savedEnabled === 'true');
+    }
+    const keyInterval = user ? `waterReminderInterval_${user.uid}` : 'waterReminderInterval';
+    const savedInterval = localStorage.getItem(keyInterval) ?? localStorage.getItem('waterReminderInterval');
+    if (savedInterval !== null) {
+      const val = parseFloat(savedInterval);
+      if (!isNaN(val)) setWaterReminderInterval(val === 30 ? 60 : val);
     }
   }, [user]);
 
-  // Set up remaining countdown time when Enable/Interval changes
+  // Sync to background reminder service for mobile/tablet background notifications
   useEffect(() => {
-    if (waterReminderEnabled) {
-      setTimeLeft(Math.round(waterReminderInterval * 60));
-    } else {
-      setTimeLeft(0);
-    }
-    // Sync to background reminder service for mobile/tablet background notifications
     reminderService.updateWaterConfig(waterReminderEnabled, waterReminderInterval);
   }, [waterReminderEnabled, waterReminderInterval]);
 
@@ -323,21 +321,45 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
     };
   }, []);
 
-  // Countdown timer thread
+  // Set up remaining countdown time based on actual timestamp
   useEffect(() => {
-    if (!waterReminderEnabled) return;
-    
-    const intervalId = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          triggerWaterReminder();
-          return Math.round(waterReminderInterval * 60);
+    if (!waterReminderEnabled) {
+      setTimeLeft(0);
+      return;
+    }
+
+    const computeRemaining = () => {
+      const savedNext = localStorage.getItem('waterReminderNextTimestamp');
+      const now = Date.now();
+      if (savedNext) {
+        const nextTs = parseInt(savedNext, 10);
+        const diffSec = Math.round((nextTs - now) / 1000);
+        if (diffSec > 0) {
+          return diffSec;
         }
-        return prev - 1;
-      });
+      }
+      // If no valid future timestamp, initialize new one
+      const newNext = now + Math.round(waterReminderInterval * 60 * 1000);
+      localStorage.setItem('waterReminderNextTimestamp', String(newNext));
+      return Math.round(waterReminderInterval * 60);
+    };
+
+    setTimeLeft(computeRemaining());
+
+    const timer = setInterval(() => {
+      const remaining = computeRemaining();
+      if (remaining <= 1) {
+        triggerWaterReminder();
+        // Reset next timestamp for next cycle
+        const nextTs = Date.now() + Math.round(waterReminderInterval * 60 * 1000);
+        localStorage.setItem('waterReminderNextTimestamp', String(nextTs));
+        setTimeLeft(Math.round(waterReminderInterval * 60));
+      } else {
+        setTimeLeft(remaining);
+      }
     }, 1000);
 
-    return () => clearInterval(intervalId);
+    return () => clearInterval(timer);
   }, [waterReminderEnabled, waterReminderInterval]);
 
   const intervalOptions = [
@@ -381,11 +403,16 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
 
         if (hasTodayEntry) {
           setWaterCups(totalWaterToday);
+          localStorage.setItem('tam_an_today_water', String(totalWaterToday));
         } else {
           setWaterCups(0);
         }
       } catch (err) {
-        console.error("Error fetching water data:", err);
+        console.warn("Could not fetch cloud water data, using local fallback:", err);
+        const cached = localStorage.getItem('tam_an_today_water');
+        if (cached) {
+          setWaterCups(parseInt(cached, 10) || 0);
+        }
       }
     };
 
@@ -436,9 +463,28 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
       });
       // Sort by time
       list.sort((a, b) => a.time.localeCompare(b.time));
-      setReminders(list);
+      if (list.length === 0) {
+        const localReminders = localStorage.getItem('guest_medication_reminders');
+        if (localReminders) {
+          try {
+            setReminders(JSON.parse(localReminders));
+            return;
+          } catch {}
+        }
+        setReminders(DEFAULT_GUEST_REMINDERS);
+      } else {
+        setReminders(list);
+      }
     } catch (err) {
-      console.error("Error fetching reminders:", err);
+      console.warn("Could not fetch remote reminders, using cached reminders:", err);
+      const localReminders = localStorage.getItem('guest_medication_reminders');
+      if (localReminders) {
+        try {
+          setReminders(JSON.parse(localReminders));
+          return;
+        } catch {}
+      }
+      setReminders(DEFAULT_GUEST_REMINDERS);
     } finally {
       setLoadingReminders(false);
     }
@@ -461,6 +507,12 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
       setReminders(prev => prev.map(r => r.id === item.id ? { ...r, enabled: nextEnabled } : r));
 
       if (nextEnabled) {
+        if (typeof window !== 'undefined' && 'Notification' in window) {
+          if (Notification.permission === 'default') {
+            await reminderService.requestNotificationPermission();
+          }
+        }
+
         const cat = item.category || getReminderCategoryInfo(item).id;
         reminderService.syncReminderToNotificationCenter({
           id: item.id,
@@ -518,7 +570,7 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
 
 
   return (
-    <div className="p-3 sm:p-5 space-y-3.5 sm:space-y-4">
+    <div className="p-3 sm:p-5 space-y-3.5 sm:space-y-4 bg-white">
       {/* In-app Hydration Toast Alert */}
       <AnimatePresence>
         {showWaterToast && (
@@ -738,6 +790,8 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
         onNavigateToHealth={() => setActiveView('health')}
       />
 
+
+
       {/* Periodic Hydration Reminders Hub */}
       <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mt-3.5 sm:mt-4" id="home-hydration-reminder-panel">
         {/* Header with medium-soft green background */}
@@ -760,10 +814,17 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
           <button
             id="toggle-water-reminder-switch"
             type="button"
-            onClick={() => {
+            onClick={async () => {
               const nextVal = !waterReminderEnabled;
+              if (nextVal) {
+                if (typeof window !== 'undefined' && 'Notification' in window) {
+                  if (Notification.permission === 'default') {
+                    await reminderService.requestNotificationPermission();
+                  }
+                }
+              }
               setWaterReminderEnabled(nextVal);
-              reminderService.updateWaterConfig(nextVal, waterReminderInterval);
+              reminderService.updateWaterConfig(nextVal, waterReminderInterval, true);
             }}
             className={cn(
               "relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-1 focus:ring-teal-500/30",
@@ -782,39 +843,37 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
 
         {/* Configurations block inside Card Body */}
         <div className="p-4 sm:p-5 space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {/* Interval Selection */}
-            <div className="space-y-1.5">
-              <label className="text-[9.5px] font-bold text-slate-700 uppercase tracking-wider block">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-center">
+            {/* Interval Selection (inline dropdown) */}
+            <div className="flex items-center justify-between gap-3">
+              <label
+                htmlFor="water-reminder-interval-select"
+                className="text-[9.5px] sm:text-[10px] font-bold text-slate-700 uppercase tracking-wider whitespace-nowrap"
+              >
                 {t('home.reminder_interval')}
               </label>
-              <div className="flex flex-wrap gap-1.5">
+              <select
+                id="water-reminder-interval-select"
+                value={waterReminderInterval}
+                onChange={(e) => setWaterReminderInterval(Number(e.target.value))}
+                className="bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/25 focus:border-teal-500 cursor-pointer transition-colors shrink-0"
+              >
                 {intervalOptions.map((opt, optIdx) => (
-                  <button
-                    key={`water-interval-${opt.value}-${optIdx}`}
-                    type="button"
-                    onClick={() => setWaterReminderInterval(opt.value)}
-                    className={cn(
-                      "px-2.5 py-1.5 rounded-lg text-[9.5px] font-bold uppercase tracking-wider border cursor-pointer transition-all active:scale-95",
-                      waterReminderInterval === opt.value
-                        ? "bg-teal-700 text-white-pure border-teal-700 shadow-xs"
-                        : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                    )}
-                  >
+                  <option key={`water-interval-${opt.value}-${optIdx}`} value={opt.value}>
                     {opt.label}
-                  </button>
+                  </option>
                 ))}
-              </div>
+              </select>
             </div>
 
             {/* Live countdown block */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3 shadow-xs">
-              <span className="text-[9.5px] font-bold text-slate-700 uppercase tracking-wider block">
+              <span className="text-[9.5px] sm:text-[10px] font-medium text-slate-600 block">
                 {t('home.countdown')}
               </span>
 
               {waterReminderEnabled ? (
-                <span className="text-xl sm:text-2xl font-mono text-teal-700 font-bold leading-none tracking-wider">
+                <span className="text-sm sm:text-base font-mono text-teal-700 font-semibold leading-none tracking-wide">
                   {Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')}
                 </span>
               ) : (
@@ -830,30 +889,22 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
       {/* Medication & Health Metric Reminders Section - Unified Card */}
       <section id="home-medication-reminders-section">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden space-y-0">
-          {/* Card Header with Title, Count Badge and Action Button */}
-          <div className="bg-teal-100/70 border-b border-teal-200/90 px-4 sm:px-5 py-3 sm:py-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-serif text-base sm:text-lg font-bold text-slate-900 min-w-0">
-                {t('home.med_title')}
-              </h3>
+          {/* Card Header with Title and Action Button */}
+          <div className="bg-teal-100/70 border-b border-teal-200/90 px-4 sm:px-5 py-3 sm:py-3.5 flex items-center justify-between gap-2.5">
+            <h3 className="font-serif text-[15px] sm:text-lg font-bold text-slate-900 min-w-0 leading-snug truncate">
+              {t('home.med_title')}
+            </h3>
 
-              <span className="inline-block bg-white/95 border border-teal-200 text-teal-800 text-[9.5px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider shadow-xs whitespace-nowrap flex-shrink-0">
-                {reminders.filter(r => r.enabled).length} {t('home.active_count')}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-end pt-0.5">
-              <button
-                type="button"
-                onClick={() => setIsMedicationModalOpen(true)}
-                className="text-[11px] font-bold text-white bg-teal-600 hover:bg-teal-700 border border-teal-600 px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all shadow-xs cursor-pointer whitespace-nowrap active:scale-95 text-force-white ml-auto"
-                title={language === 'en' ? 'Add reminder' : 'Thêm lịch nhắc'}
-              >
-                <PlusCircle className="w-3.5 h-3.5 text-white" />
-                <span className="text-white text-force-white">{language === 'en' ? 'Add reminder' : 'Thêm lịch nhắc'}</span>
-                <ChevronRight className="w-3 h-3 text-white" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsMedicationModalOpen(true)}
+              className="text-[11px] font-bold text-white bg-teal-600 hover:bg-teal-700 border border-teal-600 px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all shadow-xs cursor-pointer whitespace-nowrap shrink-0 active:scale-95 text-force-white"
+              title={language === 'en' ? 'Add schedule' : 'Thêm lịch'}
+            >
+              <PlusCircle className="w-3.5 h-3.5 text-white" />
+              <span className="text-white text-force-white">{language === 'en' ? 'Add schedule' : 'Thêm lịch'}</span>
+              <ChevronRight className="w-3 h-3 text-white" />
+            </button>
           </div>
 
           <div className="p-4 sm:p-5 space-y-3 sm:space-y-3.5">
@@ -901,7 +952,6 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
                   .map((reminder, idx) => {
                     const catConfig = getReminderCategoryInfo(reminder);
                     const IconComp = catConfig.icon;
-                    const isMetric = catConfig.id !== 'medication';
 
                     return (
                       <div 
@@ -966,19 +1016,6 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
 
                         {/* Action buttons */}
                         <div className="flex items-center gap-2 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 justify-end flex-shrink-0">
-                          {/* If it is a metric, provide direct "Ghi chỉ số" button */}
-                          {isMetric && (
-                            <button
-                              type="button"
-                              onClick={() => setIsVitalsModalOpen(true)}
-                              className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold flex items-center gap-1 transition-all cursor-pointer"
-                              title={language === 'en' ? 'Log vital measurement' : 'Ghi nhận số đo sinh hiệu ngay'}
-                            >
-                              <Activity className="w-3.5 h-3.5 text-blue-600" />
-                              <span className="hidden sm:inline">{t('home.log_metric')}</span>
-                            </button>
-                          )}
-
                           {/* Toggle switch (On-Off) */}
                           <button
                             type="button"
@@ -1055,6 +1092,40 @@ export default function HomeView({ setActiveView }: HomeViewProps) {
         <span>{deleteSuccessToast}</span>
       </div>
     )}
+
+    {/* Vitals Entry Modal (Tầng 1) */}
+    <VitalsEntryModal
+      isOpen={isVitalsModalOpen}
+      onClose={() => setIsVitalsModalOpen(false)}
+      onSuccess={() => {
+        // Vitals updated successfully
+      }}
+    />
+
+    {/* Medication & Vitals Schedule Reminder Modal (Tầng 1) */}
+    <MedicationReminderModal
+      isOpen={isMedicationModalOpen}
+      onClose={() => {
+        setIsMedicationModalOpen(false);
+        setReminderToEdit(null);
+      }}
+      initialEditingReminder={reminderToEdit}
+    />
+
+    {/* Health Report Export Modal (Tầng 1) */}
+    <HealthReportExportModal
+      isOpen={isReportModalOpen}
+      onClose={() => setIsReportModalOpen(false)}
+    />
+
+    {/* Confirm Delete Reminder Modal (Tầng 1) */}
+    <ConfirmDeleteReminderModal
+      isOpen={!!reminderToDelete}
+      onClose={() => setReminderToDelete(null)}
+      onConfirm={handleConfirmDeleteReminder}
+      reminder={reminderToDelete}
+      isDeleting={isDeletingReminder}
+    />
     </div>
   );
 }

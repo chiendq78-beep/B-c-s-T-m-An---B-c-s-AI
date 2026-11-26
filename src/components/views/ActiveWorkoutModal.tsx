@@ -162,7 +162,7 @@ export default function ActiveWorkoutModal({
 
   const [currentTrack, setCurrentTrack] = useState<WorkoutTrack>(initialTrack);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(true);
-  const [musicVolume, setMusicVolume] = useState<number>(0.65);
+  const [musicVolume, setMusicVolume] = useState<number>(0.85);
   const [isMusicModalOpen, setIsMusicModalOpen] = useState<boolean>(false);
 
   // When exercise prop changes, reset to exercise's matched track
@@ -263,7 +263,10 @@ export default function ActiveWorkoutModal({
       setIsTimerRunning(false);
       onClose();
     };
-    const unregister = registerModal('active-workout-flow-modal', handleCloseModal);
+    const unregister = registerModal('active-workout-flow-modal', handleCloseModal, {
+      pageTitle: 'Luyện tập',
+      modalName: 'Bài tập sức khỏe'
+    });
     const handleBack = (e: Event) => {
       e.preventDefault();
       handleCloseModal();
@@ -307,7 +310,7 @@ export default function ActiveWorkoutModal({
         const gain = ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(620, ctx.currentTime);
-        gain.gain.setValueAtTime(0.09, ctx.currentTime);
+        gain.gain.setValueAtTime(0.16, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.08);
         osc.connect(gain);
         gain.connect(ctx.destination);
@@ -321,7 +324,7 @@ export default function ActiveWorkoutModal({
           const gain = ctx.createGain();
           osc.type = 'sine';
           osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.08);
-          gain.gain.setValueAtTime(0.18, ctx.currentTime + idx * 0.08);
+          gain.gain.setValueAtTime(0.28, ctx.currentTime + idx * 0.08);
           gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.08 + 0.65);
           osc.connect(gain);
           gain.connect(ctx.destination);
@@ -336,7 +339,7 @@ export default function ActiveWorkoutModal({
           const gain = ctx.createGain();
           osc.type = 'sine';
           osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.12);
-          gain.gain.setValueAtTime(0.2, ctx.currentTime + idx * 0.12);
+          gain.gain.setValueAtTime(0.32, ctx.currentTime + idx * 0.12);
           gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.12 + 0.9);
           osc.connect(gain);
           gain.connect(ctx.destination);
@@ -446,7 +449,17 @@ export default function ActiveWorkoutModal({
   );
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-4 bg-slate-950/85 backdrop-blur-md overflow-hidden select-none animate-in fade-in duration-200">
+    <div
+      data-modal="true"
+      role="dialog"
+      aria-modal="true"
+      onPointerDownCapture={() => {
+        if (!isAudioMuted && isMusicPlaying) {
+          workoutMusic.unlock();
+        }
+      }}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-4 bg-slate-950/85 backdrop-blur-md overflow-hidden select-none animate-in fade-in duration-200"
+    >
       <motion.div
         initial={{ scale: 0.98, opacity: 0, y: 15 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}

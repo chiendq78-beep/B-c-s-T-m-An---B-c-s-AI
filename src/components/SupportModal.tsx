@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   HelpCircle, 
   PhoneCall, 
@@ -82,31 +82,41 @@ export default function SupportModal({ isOpen, onClose, onOpenAIChat }: SupportM
     }, 4000);
   };
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('support-modal', onClose);
+    const unregister = registerModal('support-modal', () => onCloseRef.current(), {
+      pageTitle: 'Tổng quan',
+      modalName: 'Hỗ trợ & Góp ý'
+    });
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] w-screen h-screen flex flex-col bg-white overflow-hidden select-none">
-      {/* Modal Dialog Fullscreen */}
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 15 }}
-        transition={{ duration: 0.2 }}
-        className="w-full h-full min-h-screen bg-white flex flex-col overflow-hidden"
-      >
+    <motion.div 
+      key="support-modal-root"
+      initial={{ x: '100%', opacity: 0.95 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: '100%', opacity: 0 }}
+      transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+      data-modal="true" 
+      role="dialog" 
+      aria-modal="true" 
+      className="fixed inset-0 z-[100] w-screen h-screen flex flex-col bg-white overflow-hidden select-none will-change-transform"
+    >
         {/* Teal Header: Nền xanh, chữ trắng */}
         <div className="emergency-header bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-700 text-force-white p-4 sm:p-6 pt-[calc(max(env(safe-area-inset-top,0px),16px)+0.5rem)] relative overflow-hidden flex-shrink-0 shadow-md">
           <div className="max-w-2xl mx-auto w-full">
@@ -400,7 +410,6 @@ export default function SupportModal({ isOpen, onClose, onOpenAIChat }: SupportM
             </button>
           </div>
         </div>
-      </motion.div>
-    </div>
+    </motion.div>
   );
 }

@@ -236,7 +236,10 @@ export default function MedicationReminderModal({
         onClose();
       }
     };
-    const unregister = registerModal('medication-reminder-modal', handleCloseOrBackToList);
+    const unregister = registerModal('medication-reminder-modal', handleCloseOrBackToList, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Thêm lịch nhắc'
+    });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
       handleCloseOrBackToList();
@@ -310,10 +313,26 @@ export default function MedicationReminderModal({
       });
       // Sort by time
       list.sort((a, b) => a.time.localeCompare(b.time));
-      setReminders(list);
+      if (list.length === 0) {
+        const local = localStorage.getItem('guest_medication_reminders');
+        if (local) {
+          try {
+            setReminders(JSON.parse(local));
+          } catch {
+            setReminders([]);
+          }
+        }
+      } else {
+        setReminders(list);
+      }
     } catch (error) {
-      console.error("Error fetching reminders:", error);
-      setErrorMessage("Không thể tải danh sách nhắc nhở.");
+      console.warn("Could not fetch remote reminders in modal, using local fallback:", error);
+      const local = localStorage.getItem('guest_medication_reminders');
+      if (local) {
+        try {
+          setReminders(JSON.parse(local));
+        } catch {}
+      }
     } finally {
       setLoadingList(false);
     }
@@ -420,6 +439,14 @@ export default function MedicationReminderModal({
       setReminders(updatedList);
 
       if (nextEnabled) {
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+          try {
+            await reminderService.requestNotificationPermission();
+          } catch (permErr) {
+            console.warn('Error requesting permission on toggle:', permErr);
+          }
+        }
+
         reminderService.syncReminderToNotificationCenter({
           id: item.id,
           medName: item.medName,
@@ -653,22 +680,22 @@ export default function MedicationReminderModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-6 bg-slate-900/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-6 bg-slate-900/50"
         >
           {/* Backdrop click */}
           <div
             onClick={onClose}
-            className="absolute inset-0"
+            className="absolute inset-0 cursor-pointer"
           />
 
-          {/* Modal Container */}
+          {/* Modal Container with horizontal slide animation */}
           <motion.div
             key="medication-reminder-modal-card"
-            initial={{ opacity: 0, scale: 0.98, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: 10 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 260 }}
-            className="relative w-full h-full lg:h-auto lg:max-w-2xl lg:max-h-[90vh] bg-white border-0 lg:border lg:border-slate-200 rounded-none lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10"
+            initial={{ x: '100%', opacity: 0.95 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: '100%', opacity: 0 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+            className="relative w-full h-full lg:h-auto lg:max-w-2xl lg:max-h-[90vh] bg-white border-0 lg:border lg:border-slate-200 rounded-none lg:rounded-3xl shadow-2xl overflow-hidden flex flex-col z-10 will-change-transform"
           >
             {/* Header */}
             <div className="p-5 sm:p-6 pt-[calc(max(env(safe-area-inset-top,0px),24px)+0.75rem)] lg:pt-6 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between flex-shrink-0">

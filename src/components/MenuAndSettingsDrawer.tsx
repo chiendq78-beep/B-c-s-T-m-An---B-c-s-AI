@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   ArrowLeft, X, User, Bell, Globe, PhoneCall, HelpCircle, 
   FileText, LogOut, ChevronRight, Check, Activity, Shield, 
-  Watch, Moon, Sun, Monitor, Type, Heart, Lock, Smartphone, 
+  Watch, Moon, Sun, Monitor, Type, Heart, PersonStanding, Lock, Smartphone, 
   ShieldCheck, AlertCircle, Settings, ExternalLink,
   Home, BookOpen, Leaf, MessageSquare, Compass
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { cn } from '../lib/utils';
 import { useAuth } from '../hooks/useAuth';
 import { reminderService } from '../services/reminderService';
 import { useLanguage } from '../contexts/LanguageContext';
+import { registerModal } from '../utils/modalManager';
 
 type ViewType = 'home' | 'anatomy' | 'disease' | 'health' | 'herb';
 
@@ -88,6 +89,40 @@ export default function MenuAndSettingsDrawer({
   const [activeSubModal, setActiveSubModal] = useState<
     'profile' | 'devices' | 'security' | 'disclaimer' | 'language_picker' | 'theme_picker' | 'fontSize_picker' | null
   >(null);
+
+  // Register drawer sub-modal with modalManager (Tầng 1 nested)
+  useEffect(() => {
+    if (!activeSubModal) return;
+    const subModalTitles: Record<string, string> = {
+      profile: 'Hồ sơ sức khỏe',
+      devices: 'Thiết bị & Cảm biến',
+      security: 'Bảo mật & Tài khoản',
+      disclaimer: 'Tuyên bố y tế',
+      language_picker: 'Chọn ngôn ngữ',
+      theme_picker: 'Chọn giao diện',
+      fontSize_picker: 'Cỡ chữ'
+    };
+    const unregister = registerModal(`drawer-submodal-${activeSubModal}`, () => setActiveSubModal(null), {
+      pageTitle: 'Cài đặt hệ thống',
+      modalName: subModalTitles[activeSubModal] || 'Chi tiết cài đặt'
+    });
+    return () => unregister();
+  }, [activeSubModal]);
+
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Register main drawer in modal stack (Tầng 1)
+  useEffect(() => {
+    if (!isOpen) return;
+    const unregister = registerModal('menu-and-settings-drawer', () => onCloseRef.current(), {
+      pageTitle: 'Cài đặt hệ thống',
+      modalName: 'Drawer Cài đặt & Menu'
+    });
+    return () => unregister();
+  }, [isOpen]);
 
   // Initial font size and theme sync
   useEffect(() => {
@@ -185,7 +220,7 @@ export default function MenuAndSettingsDrawer({
             </span>
           </div>
           <p className="text-[10px] text-slate-500 truncate mt-0.5">
-            {isGuest ? (language === 'vi' ? 'Chưa đăng nhập' : 'Not signed in') : (profile?.email || user?.email || 'chiendq78@gmail.com')}
+            {isGuest ? (language === 'vi' ? 'Chưa đăng nhập' : 'Not signed in') : (profile?.email || user?.email || (language === 'vi' ? 'Chưa có email' : 'No email'))}
           </p>
         </div>
       </div>
@@ -224,7 +259,17 @@ export default function MenuAndSettingsDrawer({
   );
 
   return (
-    <div className="fixed inset-0 z-[70] overflow-hidden">
+    <motion.div 
+      key="menu-and-settings-drawer-root"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.25 }}
+      data-modal="true" 
+      role="dialog" 
+      aria-modal="true" 
+      className="fixed inset-0 z-[70] overflow-hidden"
+    >
       {/* Dim backdrop */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -334,7 +379,7 @@ export default function MenuAndSettingsDrawer({
                 />
                 <SidebarNavItem 
                   active={activeView === 'health'} 
-                  icon={Heart} 
+                  icon={PersonStanding} 
                   title={t('drawer.health')} 
                   onClick={() => { navigateToView?.('health'); onClose(); }} 
                 />
@@ -710,7 +755,7 @@ export default function MenuAndSettingsDrawer({
                 </div>
                 <div>
                   <h4 className="font-bold text-slate-900 text-sm">{displayName}</h4>
-                  <p className="text-[11px] text-teal-800">Email: {user?.email || 'chiendq78@gmail.com'}</p>
+                  <p className="text-[11px] text-teal-800">Email: {user?.email || profile?.email || (language === 'vi' ? 'Chưa cập nhật' : 'Not updated')}</p>
                   <span className="inline-block mt-0.5 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800">
                     Hồ sơ Y tế đã xác thực
                   </span>
@@ -921,7 +966,7 @@ export default function MenuAndSettingsDrawer({
                 <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 flex items-center gap-2 animate-fade-in">
                   <Check className="w-4 h-4 text-teal-600 shrink-0" />
                   <span className="text-[11px] font-medium leading-relaxed">
-                    Liên kết đặt lại mật khẩu đã được gửi đến <strong>{user?.email || 'chiendq78@gmail.com'}</strong>.
+                    Liên kết đặt lại mật khẩu đã được gửi đến <strong>{user?.email || profile?.email || 'email của bạn'}</strong>.
                   </span>
                 </div>
               )}
@@ -939,7 +984,7 @@ export default function MenuAndSettingsDrawer({
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
                   <div>
                     <span className="text-[10px] text-slate-500 uppercase font-bold block">Tài khoản đăng nhập</span>
-                    <span className="text-xs font-semibold text-slate-800">{user?.email || 'chiendq78@gmail.com'}</span>
+                    <span className="text-xs font-semibold text-slate-800">{user?.email || profile?.email || (language === 'vi' ? 'Tài khoản khách' : 'Guest account')}</span>
                   </div>
                   <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
                     Đã xác thực
@@ -1160,7 +1205,7 @@ export default function MenuAndSettingsDrawer({
           </SettingsSubModal>
         )}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }
 

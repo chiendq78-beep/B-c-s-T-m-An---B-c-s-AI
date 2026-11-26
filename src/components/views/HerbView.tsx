@@ -295,37 +295,26 @@ export default function HerbView() {
     return () => window.removeEventListener('app-reset-to-root', handleResetToRoot);
   }, []);
 
-  // Register filter panel in modal manager
+  // Register filter panel in modal manager (Tầng 1)
   useEffect(() => {
     if (!isFilterPanelOpen) return;
-    return registerModal('herb-filter-panel', () => setIsFilterPanelOpen(false));
+    return registerModal('herb-filter-panel', () => setIsFilterPanelOpen(false), {
+      pageTitle: 'Dược liệu',
+      modalName: 'Bộ lọc dược liệu'
+    });
   }, [isFilterPanelOpen]);
 
-  // Register AI photo scan modal in modal manager
+  // Register AI photo scan modal in modal manager (Tầng 1)
   useEffect(() => {
     if (!aiResult && !capturedImage) return;
     return registerModal('herb-ai-result', () => {
       setAiResult(null);
       setCapturedImage(null);
+    }, {
+      pageTitle: 'Dược liệu',
+      modalName: 'Nhận diện thảo dược AI'
     });
   }, [aiResult, capturedImage]);
-
-  // When filters or search are active without any popup, edge swipe resets to all herbs before app exit
-  useEffect(() => {
-    if (selectedHerbForModal || isFilterPanelOpen || aiResult || capturedImage) return;
-    const hasFilter = selectedGroup !== 'all' || selectedSymptom !== null || selectedNature !== 'all' || selectedTaste !== 'all' || selectedMeridian !== 'all' || onlyBookmarked || searchTerm.trim() !== '';
-    if (!hasFilter) return;
-
-    return registerModal('herb-active-filters', () => {
-      setSelectedGroup('all');
-      setSelectedSymptom(null);
-      setSelectedNature('all');
-      setSelectedTaste('all');
-      setSelectedMeridian('all');
-      setOnlyBookmarked(false);
-      setSearchTerm('');
-    });
-  }, [selectedHerbForModal, isFilterPanelOpen, aiResult, capturedImage, selectedGroup, selectedSymptom, selectedNature, selectedTaste, selectedMeridian, onlyBookmarked, searchTerm]);
 
   const toggleBookmark = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -486,7 +475,7 @@ export default function HerbView() {
   }, [aiResult]);
 
   return (
-    <div className="p-4 sm:p-6 space-y-7 bg-bg min-h-full pb-24 text-left">
+    <div className="p-4 sm:p-6 space-y-7 bg-white min-h-full pb-24 text-left">
       {/* Header with AI Camera Button */}
       <div className="space-y-1">
         <div className="flex items-center gap-2">
@@ -818,7 +807,7 @@ export default function HerbView() {
               <X className="w-5 h-5" />
             </button>
             <div className="flex gap-4 sm:gap-5 relative z-10">
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden shadow-2xl flex-shrink-0 border border-white/10">
+              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden shadow-md flex-shrink-0 bg-white border border-slate-200">
                 <img src={capturedImage} alt="Captured" className="w-full h-full object-cover" />
               </div>
               <div className="flex-1 py-1">
@@ -987,26 +976,34 @@ export default function HerbView() {
                     </div>
 
                     {/* Herb Image & Top Overlays */}
-                    <div className="h-40 sm:h-44 overflow-hidden relative bg-slate-100">
+                    <div className="h-40 sm:h-44 overflow-hidden relative bg-white" data-image-overlay="true">
                       <img 
                         src={herb.image} 
                         alt={herb.name_vi} 
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 brightness-[1.02] contrast-[1.02]" 
+                        className="w-full h-full object-cover bg-white group-hover:scale-105 transition-transform duration-700 brightness-[1.03] contrast-[1.02]" 
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
                       
-                      {/* Botanical Family & Subtitle Badge */}
-                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[8px] sm:text-[8.5px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-md text-teal-800 border border-teal-200/70 shadow-2xs">
+                      {/* Botanical Family & Subtitle Badge - Màu sáng trắng trên nền kính tối cao cấp */}
+                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap z-10" data-image-overlay="true">
+                        <span 
+                          className="text-[8px] sm:text-[8.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs drop-shadow-sm"
+                          style={{ color: '#FFFFFF' }}
+                        >
                           {herb.family}
                         </span>
                         {isEn ? (
-                          <span className="text-[8.5px] sm:text-[9px] font-normal tracking-normal px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-md text-teal-900 border border-teal-200/70 shadow-2xs">
+                          <span 
+                            className="text-[8.5px] sm:text-[9px] font-semibold tracking-normal px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs drop-shadow-sm"
+                            style={{ color: '#FFFFFF' }}
+                          >
                             {herb.name_vi}
                           </span>
                         ) : (
                           herb.name_en && (
-                            <span className="text-[8.5px] sm:text-[9px] font-normal tracking-normal px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-md text-amber-900 border border-amber-200/70 shadow-2xs">
+                            <span 
+                              className="text-[8.5px] sm:text-[9px] font-semibold tracking-normal px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs drop-shadow-sm"
+                              style={{ color: '#FFFFFF' }}
+                            >
                               {herb.name_en}
                             </span>
                           )
@@ -1016,20 +1013,28 @@ export default function HerbView() {
                       {/* Bookmark Quick Action Button */}
                       <button 
                         onClick={(e) => toggleBookmark(herb.id, e)}
-                        className={`absolute top-2.5 right-2.5 w-7 h-7 backdrop-blur-md rounded-full flex items-center justify-center border transition-all cursor-pointer shadow-2xs ${
+                        className={`absolute top-2.5 right-2.5 w-7 h-7 backdrop-blur-md rounded-full flex items-center justify-center border transition-all cursor-pointer shadow-2xs z-10 ${
                           isSaved 
-                            ? 'bg-amber-50 text-amber-600 border-amber-300' 
-                            : 'bg-white/90 text-slate-700 border-slate-200/80 hover:bg-white hover:text-slate-950'
+                            ? 'bg-amber-500/90 text-white border-amber-300' 
+                            : 'bg-slate-950/70 text-white border-white/25 hover:bg-slate-900 hover:text-white'
                         }`}
                         title={isSaved ? (isEn ? 'Saved' : 'Đã lưu trữ') : (isEn ? 'Save herb' : 'Lưu trữ vị thuốc')}
                       >
-                        <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-amber-500 text-amber-500' : ''}`} />
+                        <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-white text-white' : 'text-white'}`} />
                       </button>
 
-                      {/* Part Used on bottom left of image */}
-                      <div className="absolute bottom-2 left-2.5 text-[8.5px] sm:text-[9px] font-mono flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-md text-slate-800 border border-slate-200/70 shadow-2xs">
-                        <span className="text-primary font-semibold">{isEn ? 'Part:' : 'Bộ phận:'}</span>
-                        <span className="truncate max-w-[180px] text-slate-700 font-normal">{herb.partUsed}</span>
+                      {/* Part Used on bottom left of image - Chữ màu sáng trắng nổi bật */}
+                      <div 
+                        className="absolute bottom-2 left-2.5 text-[8.5px] sm:text-[9px] font-mono flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-950/85 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs z-10"
+                        style={{ color: '#FFFFFF' }}
+                        data-image-overlay="true"
+                      >
+                        <span className="!text-white text-force-white herb-overlay-text font-bold opacity-95" style={{ color: '#FFFFFF' }}>
+                          {isEn ? 'Part:' : 'Bộ phận:'}
+                        </span>
+                        <span className="truncate max-w-[180px] !text-white text-force-white herb-overlay-text font-semibold drop-shadow-sm" style={{ color: '#FFFFFF' }}>
+                          {herb.partUsed}
+                        </span>
                       </div>
                     </div>
 
@@ -1150,28 +1155,38 @@ export default function HerbView() {
               
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 relative z-10">
                 {/* Image panel */}
-                <div className="md:col-span-4 h-48 md:h-full min-h-[160px] rounded-2xl overflow-hidden relative border border-white/10 group">
+                <div className="md:col-span-4 h-48 md:h-full min-h-[160px] rounded-2xl overflow-hidden relative bg-white border border-slate-200 group" data-image-overlay="true">
                   <img
                     src={activeHerb.image}
                     alt={activeHerb.herbName}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 opacity-90 group-hover:opacity-100"
+                    className="w-full h-full object-cover bg-white group-hover:scale-105 transition-transform duration-700"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-slate-950/20" />
                   
-                  <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                    <span className={cn("text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full", styles.badge)}>
+                  <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10" data-image-overlay="true">
+                    <span 
+                      className={cn("text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full !text-white text-force-white herb-overlay-text shadow-xs bg-slate-950/80 backdrop-blur-md border border-white/25")}
+                      style={{ color: '#FFFFFF' }}
+                    >
                       {isEn ? (activeHerb.season === 'Mùa Xuân' ? 'Spring' : activeHerb.season === 'Mùa Hạ' ? 'Summer' : activeHerb.season === 'Mùa Thu' ? 'Autumn' : 'Winter') : activeHerb.season}
                     </span>
-                    <span className="bg-slate-950/60 backdrop-blur-md border border-white/5 p-1 rounded-full text-white">
+                    <span className="bg-slate-950/75 backdrop-blur-md border border-white/20 p-1 rounded-full text-white">
                       <Sun className="w-3 h-3 text-amber-400" />
                     </span>
                   </div>
 
-                  <div className="absolute bottom-3 left-3 right-3 text-left">
-                    <p className="text-[8px] font-mono font-bold text-primary uppercase tracking-widest">
+                  <div className="absolute bottom-3 left-3 right-3 text-left z-10 bg-slate-950/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/25" data-image-overlay="true">
+                    <p 
+                      className="text-[8px] font-mono font-bold !text-white text-force-white herb-overlay-text uppercase tracking-widest drop-shadow-sm opacity-90"
+                      style={{ color: '#FFFFFF' }}
+                    >
                       {isEn ? "Solar Term Focus" : "Tiết khí trọng điểm"}
                     </p>
-                    <p className="text-xs text-white font-medium line-clamp-1">{activeHerb.focus}</p>
+                    <p 
+                      className="text-xs !text-white text-force-white herb-overlay-text font-medium line-clamp-1 drop-shadow-sm"
+                      style={{ color: '#FFFFFF' }}
+                    >
+                      {activeHerb.focus}
+                    </p>
                   </div>
                 </div>
 

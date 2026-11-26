@@ -32,7 +32,10 @@ export default function JournalEntryModal({ isOpen, onClose, onSuccess }: Journa
   // Register modal in global stack for edge swipe gestures on mobile/tablet
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('journal-entry-modal', onClose);
+    const unregister = registerModal('journal-entry-modal', onClose, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Nhật ký sức khỏe'
+    });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
       onClose();
@@ -235,7 +238,7 @@ export default function JournalEntryModal({ isOpen, onClose, onSuccess }: Journa
   return (
     <AnimatePresence>
       {isOpen && (
-        <div id="journal-entry-modal-container" className="fixed inset-0 z-50 flex items-center justify-center p-0 lg:p-4">
+        <div id="journal-entry-modal-container" data-modal="true" role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-0 lg:p-4">
           {/* Backdrop */}
           <motion.div
             id="journal-entry-backdrop"

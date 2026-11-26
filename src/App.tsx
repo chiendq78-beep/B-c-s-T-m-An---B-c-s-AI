@@ -10,7 +10,7 @@ import {
   Menu,
   Bell,
   X,
-  Heart,
+  PersonStanding,
   LogOut,
   PhoneCall,
   HelpCircle,
@@ -38,7 +38,7 @@ import TopNotificationBanner from './components/TopNotificationBanner';
 import MedicationReminderModal from './components/MedicationReminderModal';
 import MenuAndSettingsDrawer from './components/MenuAndSettingsDrawer';
 import EdgeGestureHandler from './components/EdgeGestureHandler';
-import { registerModal, popTopModal } from './utils/modalManager';
+import { registerModal, popTopModal, markInternalHistoryPop } from './utils/modalManager';
 import { reminderService } from './services/reminderService';
 
 type ViewType = 'home' | 'anatomy' | 'disease' | 'health' | 'herb';
@@ -54,54 +54,67 @@ const viewTitles: Record<ViewType, string> = {
 // Full-Screen AI Doctor Modal
 function AIChatModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [isMaximized, setIsMaximized] = useState(true);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('ai-chat-modal', onClose);
+    const unregister = registerModal('ai-chat-modal', () => onCloseRef.current(), {
+      pageTitle: 'Tổng quan',
+      modalName: 'Chat Bác sĩ AI'
+    });
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return (
-    <div 
+    <motion.div 
+      key="ai-chat-modal-overlay"
+      data-modal="true"
+      role="dialog"
+      aria-modal="true"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
       className={cn(
-        "fixed inset-0 z-[100] pointer-events-auto flex items-center justify-center overflow-hidden",
-        isMaximized ? "p-0 bg-bg" : "p-0 sm:p-4 bg-slate-950/70 backdrop-blur-sm"
+        "fixed inset-0 z-[110] h-[100dvh] w-full pointer-events-auto flex items-center justify-center overflow-hidden",
+        isMaximized ? "p-0 bg-white" : "p-0 sm:p-4 bg-slate-950/60"
       )}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.98, y: 8 }}
+        key="ai-chat-modal-panel"
+        initial={{ y: 24, opacity: 0.95 }}
         animate={{ 
-          opacity: 1, 
-          scale: 1, 
           y: 0,
-          width: '100%',
-          height: '100%',
-          maxWidth: isMaximized ? '100%' : '840px',
-          maxHeight: isMaximized ? '100%' : '94dvh'
+          opacity: 1
         }}
-        exit={{ opacity: 0, scale: 0.98, y: 8 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
+        exit={{ y: 24, opacity: 0 }}
+        transition={{ type: 'spring', damping: 28, stiffness: 300 }}
         className={cn(
-          "w-full h-full flex flex-col overflow-hidden bg-bg shadow-2xl",
-          isMaximized ? "rounded-none border-0" : "sm:rounded-3xl sm:border sm:border-slate-200"
+          "w-full h-full flex flex-col overflow-hidden bg-white shadow-2xl",
+          isMaximized
+            ? "rounded-none border-0 max-w-full max-h-full"
+            : "sm:max-w-[840px] sm:max-h-[94dvh] sm:rounded-3xl sm:border sm:border-slate-200"
         )}
       >
         <AIChatView 
-          onClose={onClose} 
+          onClose={() => onCloseRef.current()} 
           isMaximized={isMaximized}
           onToggleMaximize={() => setIsMaximized(prev => !prev)}
         />
       </motion.div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -274,7 +287,7 @@ function AppContent() {
   }, [activeView, historyIndex]);
 
   // Navigate to a root menu view while resetting scroll & position
-  const navigateToView = (newView: ViewType, options?: { exercise?: string }) => {
+  const navigateToView = (newView: ViewType, options?: { exercise?: string; fromPopState?: boolean }) => {
     if (options?.exercise) {
       setTargetExerciseForHealth(options.exercise);
     }
@@ -291,12 +304,44 @@ function AppContent() {
       return;
     }
 
+    // Close any active modal or drawer when navigating views
+    if (hasActiveModalOrDrawer) {
+      closeActiveModalOrDrawer();
+    }
+
     setHistory((prev) => {
       const sliced = prev.slice(0, historyIndex + 1);
       return [...sliced, newView];
     });
     setHistoryIndex((prev) => prev + 1);
     setActiveView(newView);
+
+    // Synchronize browser history for 3-tier standard ONLY if NOT already popped by browser popstate
+    if (!options?.fromPopState) {
+      try {
+        if (typeof window !== 'undefined' && window.history) {
+          if (newView === 'home') {
+            // Returning to Tầng 3
+            if (window.history.state?.tier === 2) {
+              markInternalHistoryPop();
+              window.history.back();
+            } else if (window.location.hash) {
+              window.history.replaceState({ tier: 3, view: 'home', initialized: true }, '', window.location.pathname);
+            }
+          } else {
+            // Navigating to Tầng 2
+            const targetHash = '#' + newView;
+            const isCurrentlyTier2 = window.history.state?.tier === 2;
+            if (!isCurrentlyTier2 || activeView === 'home') {
+              window.history.pushState({ tier: 2, view: newView, initialized: true }, '', targetHash);
+            } else {
+              // Switching between subviews: replaceState so back goes directly to home!
+              window.history.replaceState({ tier: 2, view: newView, initialized: true }, '', targetHash);
+            }
+          }
+        }
+      } catch {}
+    }
 
     // Scroll to top and reset view state on navigation transition
     scrollToTop();
@@ -307,29 +352,35 @@ function AppContent() {
     setTimeout(scrollToTop, 180);
   };
 
-  // Back navigation handler (aligned with S-TimeTable gesture model)
+  // Back navigation handler (aligned with 3-tier gesture & back standard)
   const handleBack = (): boolean => {
-    // 1. Check global modal stack first (closes cards, sub-modals, popups, and dropdowns)
-    if (popTopModal()) {
+    // Tầng 1: Check global modal stack first (closes cards, sub-modals, popups, and dropdowns)
+    const popped = popTopModal();
+    if (popped) {
       return true;
     }
 
-    // 2. Dispatch custom event for child modals/views to intercept
+    // Dispatch custom event for child modals/views to intercept
     const event = new CustomEvent('app-back-press', { cancelable: true });
     const notPrevented = window.dispatchEvent(event);
     if (!notPrevented) {
-      // Sub-view intercepted and closed its modal/detail
       return true;
     }
 
-    // 3. If drawer or App-level modal is open, close it
+    // If drawer or App-level modal is open, close it
     if (hasActiveModalOrDrawer) {
       closeActiveModalOrDrawer();
       return true;
     }
 
-    // 4. In S-TimeTable behavior: "Tổng quan, Cơ thể, Bệnh lý, Dược liệu, Luyện tập" are root menus ("menu gốc").
-    // When at any of these root menus without open modals, return false so EdgeGestureHandler triggers S-TimeTable app exit!
+    // Tầng 2: If on any functional menu other than 'home' (anatomy, disease, herb, health)
+    // -> Navigate back to Home ('home')
+    if (activeView !== 'home') {
+      navigateToView('home');
+      return true;
+    }
+
+    // Tầng 3: We are on 'home' with no modal/drawer open
     return false;
   };
 
@@ -350,6 +401,7 @@ function AppContent() {
     isEmergencyModalOpen || 
     isSupportModalOpen || 
     isNotificationSettingsOpen ||
+    isNotificationCenterOpen ||
     isMedicationReminderOpen ||
     isAuthModalOpen;
 
@@ -359,21 +411,19 @@ function AppContent() {
     else if (isEmergencyModalOpen) setIsEmergencyModalOpen(false);
     else if (isSupportModalOpen) setIsSupportModalOpen(false);
     else if (isNotificationSettingsOpen) setIsNotificationSettingsOpen(false);
+    else if (isNotificationCenterOpen) setIsNotificationCenterOpen(false);
     else if (isMedicationReminderOpen) setIsMedicationReminderOpen(false);
     else if (isAuthModalOpen) setIsAuthModalOpen(false);
   };
 
-  // Sync App level modals with global modal stack
-  useEffect(() => {
-    if (!hasActiveModalOrDrawer) return;
-    const unregister = registerModal('app-level-modal', closeActiveModalOrDrawer);
-    return () => unregister();
-  }, [hasActiveModalOrDrawer]);
+  // Note: All modals & drawers uniquely register themselves with registerModal(id)
 
-  // At root menus, canGoBack is false so edge swipe prompts S-TimeTable exit
-  const canGoBack = false;
+  // 3-Tier Navigation Standard:
+  // Tầng 2: When on functional menu (anatomy, disease, herb, health), canGoBack is true -> returns to Home (Tổng quan)
+  // Tầng 3: When at Home ('home'), canGoBack is false -> triggers app exit
+  const canGoBack = activeView !== 'home';
   const canGoForward = historyIndex < history.length - 1;
-  const previousViewTitle = undefined;
+  const previousViewTitle = isEn ? 'Overview' : 'Tổng quan';
   const nextViewTitle = canGoForward ? viewTitles[history[historyIndex + 1]] : undefined;
 
   const renderView = () => {
@@ -394,7 +444,7 @@ function AppContent() {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-bg pb-20 selection:bg-primary/30">
+    <div className="flex flex-col min-h-screen bg-white pb-20 selection:bg-primary/30">
       <div id="top-anchor" className="sr-only" aria-hidden="true" tabIndex={-1} />
       {/* Header with Safe Area Status Bar spacing on Mobile */}
       <header className="sticky top-0 z-50 bg-white border-b border-slate-200/80 px-3 sm:px-6 pt-[calc(max(env(safe-area-inset-top,0px),28px)+0.5rem)] sm:pt-3.5 pb-3 sm:pb-3.5 shadow-xs transition-all">
@@ -606,7 +656,7 @@ function AppContent() {
       </AnimatePresence>
 
       {/* Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 bg-emerald-50/95 sm:bg-emerald-50/90 backdrop-blur-xl border-t border-emerald-200/80 px-2 sm:px-6 py-2 pb-safe shadow-[0_-4px_20px_rgba(5,150,105,0.08)]">
+      <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white/95 sm:bg-white/90 backdrop-blur-xl border-t border-slate-200/80 px-2 sm:px-6 py-2 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-1">
           <NavItem active={activeView === 'anatomy'} icon={Activity} label={t('nav.anatomy')} onClick={() => navigateToView('anatomy')} />
           <NavItem active={activeView === 'disease'} icon={BookOpen} label={t('nav.disease')} onClick={() => navigateToView('disease')} />
@@ -632,7 +682,7 @@ function AppContent() {
           </div>
 
           <NavItem active={activeView === 'herb'} icon={Leaf} label={t('nav.herb')} onClick={() => navigateToView('herb')} />
-          <NavItem active={activeView === 'health'} icon={Heart} label={t('nav.health')} onClick={() => navigateToView('health')} />
+          <NavItem active={activeView === 'health'} icon={PersonStanding} label={t('nav.health')} onClick={() => navigateToView('health')} />
         </div>
       </nav>
 
@@ -647,6 +697,8 @@ function AppContent() {
         currentViewTitle={viewTitles[activeView]}
         previousViewTitle={previousViewTitle}
         nextViewTitle={nextViewTitle}
+        activeView={activeView}
+        navigateToView={navigateToView}
       />
     </div>
   );
@@ -658,7 +710,7 @@ function NavItem({ active, icon: Icon, label, onClick }: { active: boolean, icon
       onClick={onClick}
       className={cn(
         "flex flex-col items-center justify-center gap-1 transition-all relative group flex-1 py-1 px-0.5 min-w-0 rounded-xl cursor-pointer",
-        active ? "text-emerald-700 font-bold" : "text-slate-600 hover:text-emerald-700 hover:bg-emerald-100/60"
+        active ? "text-emerald-700 font-bold" : "text-slate-600 hover:text-emerald-700 hover:bg-slate-50"
       )}
     >
       <Icon className={cn("w-4.5 h-4.5 sm:w-5 sm:h-5 transition-transform group-hover:scale-110", active && "scale-110 text-emerald-700")} />

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { 
   Search, 
   ChevronRight, 
@@ -130,39 +130,49 @@ export default function DiseaseView({ setActiveView }: { setActiveView: (view: a
     fetchLiveDiseases();
   }, []);
 
-  // Handle back gesture and ESC key for open modals in DiseaseView
+  // Handle back gesture and ESC key for open modals in DiseaseView (Tầng 1)
   useEffect(() => {
     if (showCategoryModal) {
-      return registerModal('disease-category-modal', () => setShowCategoryModal(false));
+      return registerModal('disease-category-modal', () => setShowCategoryModal(false), {
+        pageTitle: 'Bệnh lý',
+        modalName: 'Danh mục bệnh lý'
+      });
     }
   }, [showCategoryModal]);
 
   useEffect(() => {
     if (showFilters) {
-      return registerModal('disease-filter-modal', () => setShowFilters(false));
+      return registerModal('disease-filter-modal', () => setShowFilters(false), {
+        pageTitle: 'Bệnh lý',
+        modalName: 'Bộ lọc bệnh lý'
+      });
     }
   }, [showFilters]);
 
-  // When selectedDisease is open as fallback if DiseaseDetailView hasn't registered
+  const handleCloseDiseaseDetail = useCallback(() => {
+    setSelectedDisease(null);
+  }, []);
+
+  // Register disease detail modal with modalManager (Tầng 1)
   useEffect(() => {
     if (!selectedDisease) return;
-    return registerModal('disease-selected-item', () => setSelectedDisease(null));
-  }, [selectedDisease]);
 
-  // When filters or search are active without any popup, edge swipe resets to all diseases before app exit
-  useEffect(() => {
-    if (selectedDisease || showFilters || showCategoryModal) return;
-    const hasFilter = activeCategory !== 'all' || activeSeverity !== 'all' || activeAgeGroup !== 'all' || onlyBookmarked || searchTerm.trim() !== '';
-    if (!hasFilter) return;
-
-    return registerModal('disease-active-filters', () => {
-      setActiveCategory('all');
-      setActiveSeverity('all');
-      setActiveAgeGroup('all');
-      setOnlyBookmarked(false);
-      setSearchTerm('');
+    const unregister = registerModal('disease-detail-modal', handleCloseDiseaseDetail, {
+      pageTitle: 'Bệnh lý',
+      modalName: selectedDisease.name_vi || 'Chi tiết bệnh lý'
     });
-  }, [selectedDisease, showFilters, showCategoryModal, activeCategory, activeSeverity, activeAgeGroup, onlyBookmarked, searchTerm]);
+
+    const handleBack = (e: Event) => {
+      e.preventDefault();
+      handleCloseDiseaseDetail();
+    };
+
+    window.addEventListener('app-back-press', handleBack);
+    return () => {
+      window.removeEventListener('app-back-press', handleBack);
+      unregister();
+    };
+  }, [selectedDisease, handleCloseDiseaseDetail]);
 
   // Listen for root menu reset to return to top of root disease catalog
   useEffect(() => {
@@ -377,13 +387,13 @@ export default function DiseaseView({ setActiveView }: { setActiveView: (view: a
   const activeCategoryObj = SPECIALTY_CATEGORIES.find(c => c.id === activeCategory) || SPECIALTY_CATEGORIES[0];
 
   return (
-    <div className="p-4 sm:p-6 space-y-6 bg-bg min-h-full pb-28">
+    <div className="p-4 sm:p-6 space-y-6 bg-white min-h-full pb-28">
       {/* Full-Screen Disease Detail View Modal / Overlay */}
       <AnimatePresence>
         {selectedDisease && (
           <DiseaseDetailView 
             disease={selectedDisease as any} 
-            onBack={() => setSelectedDisease(null)} 
+            onBack={handleCloseDiseaseDetail} 
             onHerbClick={(herb) => {
               setSelectedDisease(null);
               setActiveView('herb');
@@ -876,7 +886,12 @@ export default function DiseaseView({ setActiveView }: { setActiveView: (view: a
       {/* Specialty Category Selector Modal (Grid View) */}
       <AnimatePresence>
         {showCategoryModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+          <div 
+            data-modal="true" 
+            role="dialog" 
+            aria-modal="true" 
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md"
+          >
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}

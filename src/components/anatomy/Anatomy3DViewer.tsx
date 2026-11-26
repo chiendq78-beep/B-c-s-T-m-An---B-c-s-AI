@@ -22,6 +22,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { AnatomyPartData } from '../../data/anatomyData';
+import { registerModal } from '../../utils/modalManager';
 
 interface Anatomy3DViewerProps {
   part: AnatomyPartData;
@@ -46,9 +47,14 @@ export default function Anatomy3DViewer({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Close fullscreen on Escape key press or back navigation
+  // Close fullscreen on Escape key press or back navigation (Tầng 1)
   useEffect(() => {
     if (!isFullscreen) return;
+
+    const unregister = registerModal('anatomy-3d-fullscreen', () => setIsFullscreen(false), {
+      pageTitle: 'Giải phẫu',
+      modalName: '3D toàn màn hình'
+    });
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -64,6 +70,7 @@ export default function Anatomy3DViewer({
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('app-back-press', handleBackPress);
     return () => {
+      unregister();
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('app-back-press', handleBackPress);
     };

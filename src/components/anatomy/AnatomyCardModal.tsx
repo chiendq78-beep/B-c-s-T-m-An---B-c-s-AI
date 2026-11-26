@@ -18,14 +18,12 @@ import {
   Pill,
   FileText,
   HelpCircle,
-  Eye,
-  Crosshair
+  Eye
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AnatomyPartData } from '../../data/anatomyData';
 import { registerModal } from '../../utils/modalManager';
 import AnatomyIllustrationViewer from './AnatomyIllustrationViewer';
-import Anatomy3DViewer from './Anatomy3DViewer';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 interface AnatomyCardModalProps {
@@ -43,13 +41,15 @@ export default function AnatomyCardModal({
 }: AnatomyCardModalProps) {
   const { language } = useLanguage();
   const isEn = language === 'en';
-  const [activeTab, setActiveTab] = useState<'standard' | 'interactive_3d' | 'faq'>('standard');
-  const [model3dAngle, setModel3dAngle] = useState(0);
+  const [activeTab, setActiveTab] = useState<'standard' | 'faq'>('standard');
 
   // Register this modal in global modal stack for edge swipe gestures
   useEffect(() => {
     if (!part) return;
-    const unregister = registerModal(`anatomy-card-${part.id}`, onClose);
+    const unregister = registerModal(`anatomy-card-${part.id}`, onClose, {
+      pageTitle: 'Cơ thể',
+      modalName: 'Chi tiết giải phẫu'
+    });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
       onClose();
@@ -92,7 +92,12 @@ export default function AnatomyCardModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-900/75 backdrop-blur-sm flex flex-col items-center justify-center p-0 lg:p-4 overflow-hidden animate-fadeIn">
+    <div 
+      data-modal="true" 
+      role="dialog" 
+      aria-modal="true" 
+      className="fixed inset-0 z-[60] bg-slate-900/75 backdrop-blur-sm flex flex-col items-center justify-center p-0 lg:p-4 overflow-hidden animate-fadeIn"
+    >
       <motion.div 
         initial={{ opacity: 0, scale: 0.98, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -147,21 +152,7 @@ export default function AnatomyCardModal({
             >
               <span className="flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5 text-teal-600" />
-                <span>{isEn ? "10 Clinical Sections" : "10 Mục Chuẩn Hóa Y Khoa"}</span>
-              </span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab('interactive_3d')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                activeTab === 'interactive_3d'
-                  ? 'bg-white text-teal-800 shadow-xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span className="flex items-center gap-1.5">
-                <Crosshair className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{isEn ? "3D Model / Spatial Rotation" : "Minh Họa 3D / Xoay Không Gian"}</span>
+                <span>{isEn ? "Function Description" : "Mô tả chức năng"}</span>
               </span>
             </button>
 
@@ -175,40 +166,14 @@ export default function AnatomyCardModal({
             >
               <span className="flex items-center gap-1.5">
                 <HelpCircle className="w-3.5 h-3.5 text-indigo-600" />
-                <span>{isEn ? `AI Doctor Q&A (${part.aiQuestionSuggestions?.length || 3})` : `Hỏi Đáp Bác Sĩ AI (${part.aiQuestionSuggestions?.length || 3})`}</span>
+                <span>{isEn ? `Chat with AI Doctor (${part.aiQuestionSuggestions?.length || 3})` : `Trò chuyện với B.s AI (${part.aiQuestionSuggestions?.length || 3})`}</span>
               </span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => handleAskAIWithPrompt(
-                isEn 
-                  ? `Provide a comprehensive medical consultation about ${part.name_en || part.name_vi} (${part.name_latin || ''}).` 
-                  : `Tư vấn chuyên sâu toàn diện về ${part.name_vi} (${part.name_latin || ''}) cho tôi.`
-              )}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-[11px] sm:text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95 whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{isEn ? "Ask AI Doctor" : "Hỏi Bác sĩ AI ngay"}</span>
             </button>
           </div>
         </div>
 
         {/* Body Content - Standardized 10 Points */}
         <div className="p-4 sm:p-6 lg:p-8 overflow-y-auto flex-1 space-y-6 bg-slate-50/40 overscroll-contain">
-          {activeTab === 'interactive_3d' && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="space-y-4"
-            >
-              <Anatomy3DViewer
-                part={part}
-                onAskAI={handleAskAIWithPrompt}
-              />
-            </motion.div>
-          )}
 
           {activeTab === 'faq' && (
             <motion.div
@@ -219,7 +184,7 @@ export default function AnatomyCardModal({
               <div className="bg-white p-4 sm:p-5 rounded-2xl border border-teal-200 shadow-xs space-y-3">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-teal-600" />
-                  <span>{isEn ? "⑩ Frequently Asked Questions & Clinical Scenarios" : "⑩ Danh Sách Câu Hỏi Thường Gặp & Tình Huống Lâm Sàng"}</span>
+                  <span>{isEn ? "Frequently Asked Questions" : "Danh Sách Các Câu Hỏi Thường Gặp"}</span>
                 </h3>
                 <p className="text-xs text-slate-600">
                   {isEn 
@@ -238,12 +203,27 @@ export default function AnatomyCardModal({
                     </button>
                   ))}
                 </div>
+
+                <div className="pt-2 flex items-center justify-center sm:justify-start">
+                  <button
+                    type="button"
+                    onClick={() => handleAskAIWithPrompt(
+                      isEn 
+                        ? `Provide a comprehensive medical consultation about ${part.name_en || part.name_vi} (${part.name_latin || ''}).` 
+                        : `Tư vấn chuyên sâu toàn diện về ${part.name_vi} (${part.name_latin || ''}) cho tôi.`
+                    )}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-teal-600/20 transition-all cursor-pointer active:scale-95"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>{isEn ? "Ask AI Doctor" : "Hỏi Bác sĩ A.I"}</span>
+                  </button>
+                </div>
               </div>
             </motion.div>
           )}
 
-          {/* MAIN 10 STANDARDIZED SECTIONS (Always visible or under 'standard' view) */}
-          {(activeTab === 'standard' || activeTab === 'interactive_3d' || activeTab === 'faq') && (
+          {/* MAIN 10 STANDARDIZED SECTIONS (Rendered only under 'standard' Mô tả chức năng view) */}
+          {activeTab === 'standard' && (
             <div className="space-y-4 sm:space-y-5">
               {/* SECTION ① ĐỊNH NGHĨA & SECTION ② VỊ TRÍ */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -477,8 +457,8 @@ export default function AnatomyCardModal({
                 {/* Thảo dược */}
                 {part.relatedHerbs && part.relatedHerbs.length > 0 && (
                   <div className="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-200 shadow-xs space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-950 uppercase tracking-wider">
-                      <span className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold">10a</span>
+                    <div className="flex items-center gap-2 text-xs font-bold text-teal-950 uppercase tracking-wider">
+                      <span className="w-5 h-5 rounded-full bg-teal-600 text-white flex items-center justify-center text-[10px] font-bold shadow-xs">10A</span>
                       <span>{isEn ? "Supportive Herbs (Traditional Medicine)" : "Thảo dược bổ trợ (YHCT)"}</span>
                     </div>
                     <div className="flex flex-wrap gap-2 pt-1">
@@ -496,9 +476,9 @@ export default function AnatomyCardModal({
 
                 {/* Thói quen sống */}
                 {part.healthTips && part.healthTips.length > 0 && (
-                  <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
-                      <span className="w-5 h-5 rounded-full bg-slate-600 text-white flex items-center justify-center text-[10px] font-bold">10b</span>
+                  <div className="bg-teal-50/40 rounded-2xl p-4 border border-teal-200 shadow-xs space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-teal-950 uppercase tracking-wider">
+                      <span className="w-5 h-5 rounded-full bg-teal-600 text-white flex items-center justify-center text-[10px] font-bold shadow-xs">10B</span>
                       <span>{isEn ? "Golden Wellness Habits" : "Thói quen vàng dưỡng thể"}</span>
                     </div>
                     <ul className="space-y-1.5 pt-1">

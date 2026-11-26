@@ -75,10 +75,14 @@ export default function VitalsSensoryDashboard() {
   const [loading, setLoading] = useState(false);
   const [timeFilter, setTimeFilter] = useState<'7d' | '14d' | '30d'>('7d');
 
-  // Modals
   const [isVitalsModalOpen, setIsVitalsModalOpen] = useState(false);
   const [isJournalModalOpen, setIsJournalModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   // Sensory Log States
   const [mood, setMood] = useState<string>(isEn ? 'Happy' : 'Vui vẻ');
@@ -363,78 +367,84 @@ export default function VitalsSensoryDashboard() {
           </div>
 
           {/* Line Chart */}
-          <div className="h-56 sm:h-64 w-full pt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis 
-                  dataKey="dayOfWeek" 
-                  tick={{ fill: '#64748B', fontSize: 11 }} 
-                  axisLine={{ stroke: '#CBD5E1' }}
-                  tickLine={false}
-                />
-                <YAxis 
-                  domain={[50, 105]} 
-                  ticks={[60, 75, 90, 100]}
-                  tick={{ fill: '#64748B', fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip 
-                  content={({ active, payload, label }) => {
-                    if (active && payload && payload.length) {
-                      const data = payload[0].payload;
-                      return (
-                        <div className="bg-slate-900 text-white text-xs p-3 rounded-xl shadow-xl space-y-1 border border-slate-700">
-                          <p className="font-bold text-slate-300 border-b border-slate-700 pb-1">
-                            {data.dateLabel || label}
-                          </p>
-                          <p className="text-rose-400 font-semibold flex items-center justify-between gap-4">
-                            <span>{isEn ? "❤️ Heart Rate:" : "❤️ Nhịp tim:"}</span>
-                            <span>{data.heartRate} bpm</span>
-                          </p>
-                          <p className="text-teal-400 font-semibold flex items-center justify-between gap-4">
-                            <span>{isEn ? "🫁 SpO2:" : "🫁 SpO2:"}</span>
-                            <span>{data.spo2} %</span>
-                          </p>
-                          {data.isSample && (
-                            <p className="text-[9px] text-amber-300 italic pt-1 border-t border-slate-800">
-                              {isEn ? "(Standard reference metric)" : "(Chỉ số tham chiếu chuẩn)"}
+          <div className="h-56 sm:h-64 w-full pt-2 min-h-[224px] min-w-0" style={{ minWidth: 0, minHeight: 224 }}>
+            {isMounted ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={224}>
+                <LineChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                  <XAxis 
+                    dataKey="dayOfWeek" 
+                    tick={{ fill: '#64748B', fontSize: 11 }} 
+                    axisLine={{ stroke: '#CBD5E1' }}
+                    tickLine={false}
+                  />
+                  <YAxis 
+                    domain={[50, 105]} 
+                    ticks={[60, 75, 90, 100]}
+                    tick={{ fill: '#64748B', fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip 
+                    content={({ active, payload, label }) => {
+                      if (active && payload && payload.length) {
+                        const data = payload[0].payload;
+                        return (
+                          <div className="bg-slate-900 text-white text-xs p-3 rounded-xl shadow-xl space-y-1 border border-slate-700">
+                            <p className="font-bold text-slate-300 border-b border-slate-700 pb-1">
+                              {data.dateLabel || label}
                             </p>
-                          )}
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Legend 
-                  verticalAlign="top" 
-                  align="right"
-                  height={24}
-                  iconSize={8}
-                  formatter={(val) => <span className="text-[11px] font-semibold text-slate-600">{val}</span>}
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="heartRate" 
-                  name={isEn ? "Heart Rate (bpm)" : "Nhịp tim (bpm)"} 
-                  stroke="#F43F5E" 
-                  strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#F43F5E', strokeWidth: 2, stroke: '#FFFFFF' }}
-                  activeDot={{ r: 6, fill: '#BE123C' }}
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="spo2" 
-                  name="SpO2 (%)" 
-                  stroke="#0D9488" 
-                  strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#0D9488', strokeWidth: 2, stroke: '#FFFFFF' }}
-                  activeDot={{ r: 6, fill: '#0F766E' }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
+                            <p className="text-rose-400 font-semibold flex items-center justify-between gap-4">
+                              <span>{isEn ? "❤️ Heart Rate:" : "❤️ Nhịp tim:"}</span>
+                              <span>{data.heartRate} bpm</span>
+                            </p>
+                            <p className="text-teal-400 font-semibold flex items-center justify-between gap-4">
+                              <span>{isEn ? "🫁 SpO2:" : "🫁 SpO2:"}</span>
+                              <span>{data.spo2} %</span>
+                            </p>
+                            {data.isSample && (
+                              <p className="text-[9px] text-amber-300 italic pt-1 border-t border-slate-800">
+                                {isEn ? "(Standard reference metric)" : "(Chỉ số tham chiếu chuẩn)"}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
+                  <Legend 
+                    verticalAlign="top" 
+                    align="right"
+                    height={24}
+                    iconSize={8}
+                    formatter={(val) => <span className="text-[11px] font-semibold text-slate-600">{val}</span>}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="heartRate" 
+                    name={isEn ? "Heart Rate (bpm)" : "Nhịp tim (bpm)"} 
+                    stroke="#F43F5E" 
+                    strokeWidth={2.5}
+                    dot={{ r: 4, fill: '#F43F5E', strokeWidth: 2, stroke: '#FFFFFF' }}
+                    activeDot={{ r: 6, fill: '#BE123C' }}
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="spo2" 
+                    name="SpO2 (%)" 
+                    stroke="#0D9488" 
+                    strokeWidth={2.5}
+                    dot={{ r: 4, fill: '#0D9488', strokeWidth: 2, stroke: '#FFFFFF' }}
+                    activeDot={{ r: 6, fill: '#0F766E' }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="w-full h-full min-h-[224px] flex items-center justify-center text-xs text-slate-400">
+                Đang tải dữ liệu biểu đồ...
+              </div>
+            )}
           </div>
 
           {/* If using sample, show friendly prompt */}

@@ -104,7 +104,7 @@ export const ORGAN_SYSTEMS_LIST: OrganSystemMeta[] = [
     code: 'MUSCULAR',
     name: '02. Hệ cơ',
     name_en: 'Muscular System',
-    description: 'Hệ cơ đầu mặt, cơ cổ, ngực, bụng, lưng, vai, cánh tay, đùi, bắp chân.',
+    description: '13 nhóm cơ chính: cơ đầu mặt, cơ cổ, ngực, lưng, bụng, vai, cánh tay, cẳng & bàn tay, cơ hoành, hông mông, đùi, cẳng & bàn chân, cơ sàn chậu.',
     color: 'text-rose-700 dark:text-rose-400',
     bgLight: 'bg-rose-50 text-rose-800 border-rose-200',
     borderColor: 'border-rose-400',

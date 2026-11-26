@@ -14,7 +14,10 @@ import {
   Download, 
   FileText, 
   ShieldCheck, 
-  Loader2 
+  Loader2,
+  Share2,
+  ExternalLink,
+  Eye
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { motion, AnimatePresence } from 'motion/react';
@@ -35,7 +38,10 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
   // Register modal in global stack for edge swipe gestures on mobile/tablet
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('health-report-export-modal', onClose);
+    const unregister = registerModal('health-report-export-modal', onClose, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Xuất báo cáo sức khỏe'
+    });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
       onClose();
@@ -53,10 +59,36 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
   }, [isOpen, onClose]);
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | 'all'>('7d');
   const [exportingType, setExportingType] = useState<'pdf' | 'image' | null>(null);
+  const [exportSuccess, setExportSuccess] = useState<{
+    type: 'pdf' | 'image';
+    fileName: string;
+    url: string;
+    blob?: Blob;
+  } | null>(null);
   const [includeBmi, setIncludeBmi] = useState(true);
   const [includeVitals, setIncludeVitals] = useState(true);
   const [includeWater, setIncludeWater] = useState(true);
   const [includeAdvice, setIncludeAdvice] = useState(true);
+
+  // Reliable file download helper across Mobile browsers, Android WebView, and Desktop
+  const triggerFileDownload = (fileUrl: string, fileName: string) => {
+    try {
+      const link = document.createElement('a');
+      link.href = fileUrl;
+      link.download = fileName;
+      link.setAttribute('download', fileName);
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        if (document.body.contains(link)) {
+          document.body.removeChild(link);
+        }
+      }, 3000);
+    } catch (e) {
+      console.warn("Direct download link trigger failed", e);
+    }
+  };
 
   const [loading, setLoading] = useState(true);
   const [vitalsData, setVitalsData] = useState<any[]>([]);
@@ -222,7 +254,7 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
   };
 
   // 1. EXPORT TO PDF
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     setExportingType('pdf');
     try {
       const doc = new jsPDF({
@@ -525,12 +557,35 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
       doc.line(margin, 285, 210 - margin, 285);
       doc.setTextColor(148, 163, 184);
       doc.setFontSize(7);
-      doc.text("Tu Tue Y Quan - Ung dung Cham soc Suc khoe Dong Y & AI | https://tu-tue-y-quan.vn", margin, 290);
+      doc.text("Tu Tue Y Quan - Ung dung Cham soc Suc khoe Dong Y & AI", margin, 290);
       doc.text("Trang 1 / 1", 185, 290);
 
-      // Save PDF
+      // Save PDF with Mobile compatibility (Direct Download + Success Preview)
       const fileName = `BaoCao_SucKhoe_${new Date().toISOString().split('T')[0]}.pdf`;
-      doc.save(fileName);
+      const pdfBlob = doc.output('blob');
+      const blobUrl = URL.createObjectURL(pdfBlob);
+
+      // 1. Direct download trigger
+      try {
+        doc.save(fileName);
+      } catch (saveErr) {
+        console.warn("doc.save fallback to triggerFileDownload", saveErr);
+        triggerFileDownload(blobUrl, fileName);
+      }
+
+      // Also trigger file download via anchor for mobile browsers that do not auto-save blob
+      const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isMobile) {
+        triggerFileDownload(blobUrl, fileName);
+      }
+
+      // 2. Set export success state for instant confirmation & options
+      setExportSuccess({
+        type: 'pdf',
+        fileName,
+        url: blobUrl,
+        blob: pdfBlob
+      });
     } catch (err) {
       console.error("PDF Export error:", err);
       alert("Đã xảy ra lỗi khi tạo file PDF. Vui lòng thử lại!");
@@ -733,18 +788,35 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
       ctx.font = 'bold 18px sans-serif';
       ctx.fillText('✓ VERIFIED HEALTH SUMMARY', width - 360, heightPx - 50);
 
-      // Convert canvas to blob & download
-      canvas.toBlob((blob) => {
-        if (!blob) throw new Error("Could not create image blob");
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `BaoCaoSucKhoe_${new Date().toISOString().split('T')[0]}.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 'image/png');
+      // Generate synchronous Data URL: This NEVER loses user activation token on Mobile!
+      const dataUrl = canvas.toDataURL('image/png');
+      const fileName = `BaoCaoSucKhoe_${new Date().toISOString().split('T')[0]}.png`;
+
+      // 1. Direct download trigger
+      triggerFileDownload(dataUrl, fileName);
+
+      // 2. Convert Data URL to Blob for Web Share
+      let imageBlob: Blob | undefined = undefined;
+      try {
+        const parts = dataUrl.split(';base64,');
+        const contentType = parts[0].split(':')[1];
+        const raw = window.atob(parts[1]);
+        const uInt8Array = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; ++i) {
+          uInt8Array[i] = raw.charCodeAt(i);
+        }
+        imageBlob = new Blob([uInt8Array], { type: contentType });
+      } catch (blobErr) {
+        console.warn("Could not create blob from dataUrl", blobErr);
+      }
+
+      // 3. Set export success state for instant confirmation, preview, and sharing options
+      setExportSuccess({
+        type: 'image',
+        fileName,
+        url: dataUrl,
+        blob: imageBlob
+      });
 
     } catch (err) {
       console.error("Image Export error:", err);
@@ -806,22 +878,35 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-4 bg-slate-950/80 backdrop-blur-md overflow-hidden">
+    <motion.div 
+      key="health-report-export-modal-overlay"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      data-modal="true" 
+      role="dialog" 
+      aria-modal="true" 
+      className="fixed inset-0 z-[100] flex items-center justify-center p-0 lg:p-4 bg-slate-900/60 overflow-hidden"
+    >
+      <div onClick={onClose} className="absolute inset-0 cursor-pointer" />
       <motion.div 
-        initial={{ opacity: 0, scale: 0.98, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.98, y: 10 }}
-        className="bg-panel border-0 lg:border lg:border-border rounded-none lg:rounded-3xl w-full h-full lg:h-auto lg:max-w-xl p-5 sm:p-6 pt-[calc(max(env(safe-area-inset-top,0px),24px)+1rem)] lg:pt-6 shadow-2xl space-y-6 relative overflow-y-auto"
+        key="health-report-export-modal-panel"
+        initial={{ x: '100%', opacity: 0.95 }}
+        animate={{ x: 0, opacity: 1 }}
+        exit={{ x: '100%', opacity: 0 }}
+        transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+        className="bg-white border-0 lg:border lg:border-slate-200 rounded-none lg:rounded-3xl w-full h-full lg:h-auto lg:max-w-xl p-5 sm:p-6 pt-[calc(max(env(safe-area-inset-top,0px),24px)+1rem)] lg:pt-6 shadow-2xl space-y-5 relative overflow-y-auto z-10 will-change-transform"
       >
         {/* Header */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-sm">
+            <div className="w-11 h-11 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-xs">
               <FileDown className="w-6 h-6 animate-bounce" />
             </div>
             <div>
-              <h3 className="font-serif text-2xl italic font-light text-white">Xuất Báo Cáo Sức Khỏe</h3>
-              <p className="text-[10px] text-text-dim uppercase tracking-widest font-bold mt-0.5">
+              <h3 className="font-serif text-xl sm:text-2xl font-bold text-slate-900">Xuất Báo Cáo Sức Khỏe</h3>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">
                 Tổng hợp BMI, Nhịp tim, Huyết áp & Nhật ký uống nước
               </p>
             </div>
@@ -829,15 +914,15 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
           <button 
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-text-dim hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Timeframe selector */}
-        <div className="space-y-2">
-          <label className="text-[10px] font-bold text-text-dim uppercase tracking-wider block">
+        <div className="space-y-1.5">
+          <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
             Phạm vi thời gian tổng hợp
           </label>
           <div className="grid grid-cols-3 gap-2">
@@ -850,11 +935,12 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
                 key={`export-tab-${tab.id}-${tabIdx}`}
                 type="button"
                 onClick={() => setTimeRange(tab.id as any)}
+                style={{ color: timeRange === tab.id ? '#ffffff' : '#090d16' }}
                 className={cn(
-                  "py-2.5 px-3 rounded-xl text-xs font-bold transition-all border cursor-pointer",
+                  "py-2.5 px-3 rounded-xl text-xs font-bold transition-all border-2 cursor-pointer",
                   timeRange === tab.id
-                    ? "bg-primary text-bg border-primary shadow-md"
-                    : "bg-white/[0.02] border-white/5 text-text-dim hover:text-white hover:bg-white/[0.05]"
+                    ? "bg-teal-600 border-teal-600 shadow-xs !text-white"
+                    : "bg-white border-slate-300 hover:bg-slate-50 !text-black"
                 )}
               >
                 {tab.label}
@@ -864,152 +950,284 @@ export default function HealthReportExportModal({ isOpen, onClose }: HealthRepor
         </div>
 
         {/* Live Summary Preview Box */}
-        <div className="bg-bg/60 border border-white/5 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between text-xs text-text-dim border-b border-white/5 pb-2">
-            <span className="font-medium text-white flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
+        <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between text-xs text-slate-700 border-b border-slate-200/90 pb-2">
+            <span className="font-extrabold text-slate-950 flex items-center gap-1.5" style={{ color: '#090d16' }}>
+              <Sparkles className="w-3.5 h-3.5 text-teal-600" />
               Tóm tắt chỉ số báo cáo sẽ xuất:
             </span>
-            <span className="font-mono text-[10px]">{filteredVitals.length} bản ghi sinh hiệu</span>
+            <span className="font-mono text-[11px] text-slate-700 font-bold">{filteredVitals.length} bản ghi sinh hiệu</span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-            <div className="bg-white/[0.02] border border-white/5 rounded-xl p-2.5 space-y-1">
-              <span className="text-[9px] text-text-dim uppercase font-bold block">Chỉ số BMI</span>
-              <span className="text-base font-mono font-bold text-teal-400">{bmiValue}</span>
-              <span className="text-[8px] text-text-dim block truncate">{bmiCategory.label}</span>
+            <div className="bg-white border border-slate-200/90 rounded-xl p-2.5 space-y-1 shadow-2xs">
+              <span className="text-[10px] text-slate-700 uppercase font-bold block" style={{ color: '#334155' }}>Chỉ số BMI</span>
+              <span className="text-base font-mono font-bold text-teal-700">{bmiValue}</span>
+              <span className="text-[9.5px] font-bold block truncate" style={{ color: '#090d16' }}>{bmiCategory.label}</span>
             </div>
 
-            <div className="bg-white/[0.02] border border-white/5 rounded-xl p-2.5 space-y-1">
-              <span className="text-[9px] text-text-dim uppercase font-bold block">Nhịp tim TB</span>
-              <span className="text-base font-mono font-bold text-rose-400">{avgHr} <small className="text-[9px]">BPM</small></span>
-              <span className="text-[8px] text-text-dim block">Min {minHr} - Max {maxHr}</span>
+            <div className="bg-white border border-slate-200/90 rounded-xl p-2.5 space-y-1 shadow-2xs">
+              <span className="text-[10px] text-slate-700 uppercase font-bold block" style={{ color: '#334155' }}>Nhịp tim TB</span>
+              <span className="text-base font-mono font-bold text-rose-600">{avgHr} <small className="text-[9px]">BPM</small></span>
+              <span className="text-[9.5px] font-bold block" style={{ color: '#090d16' }}>Min {minHr} - Max {maxHr}</span>
             </div>
 
-            <div className="bg-white/[0.02] border border-white/5 rounded-xl p-2.5 space-y-1">
-              <span className="text-[9px] text-text-dim uppercase font-bold block">Huyết áp TB</span>
-              <span className="text-base font-mono font-bold text-cyan-400">{avgSys}/{avgDia}</span>
-              <span className="text-[8px] text-text-dim block">mmHg</span>
+            <div className="bg-white border border-slate-200/90 rounded-xl p-2.5 space-y-1 shadow-2xs">
+              <span className="text-[10px] text-slate-700 uppercase font-bold block" style={{ color: '#334155' }}>Huyết áp TB</span>
+              <span className="text-base font-mono font-bold text-cyan-700">{avgSys}/{avgDia}</span>
+              <span className="text-[9.5px] font-bold block" style={{ color: '#090d16' }}>mmHg</span>
             </div>
 
-            <div className="bg-white/[0.02] border border-white/5 rounded-xl p-2.5 space-y-1">
-              <span className="text-[9px] text-text-dim uppercase font-bold block">Nước uống TB</span>
-              <span className="text-base font-mono font-bold text-sky-400">{avgWaterCups} <small className="text-[9px]">cốc</small></span>
-              <span className="text-[8px] text-text-dim block">~{avgWaterMl} ml/ngày</span>
+            <div className="bg-white border border-slate-200/90 rounded-xl p-2.5 space-y-1 shadow-2xs">
+              <span className="text-[10px] text-slate-700 uppercase font-bold block" style={{ color: '#334155' }}>Nước uống TB</span>
+              <span className="text-base font-mono font-bold text-sky-700">{avgWaterCups} <small className="text-[9px]">cốc</small></span>
+              <span className="text-[9.5px] font-bold block" style={{ color: '#090d16' }}>~{avgWaterMl} ml/ngày</span>
             </div>
           </div>
         </div>
 
-        {/* Customization Checkboxes */}
+        {/* Customization Checkboxes (Chữ màu đen rõ ràng trên các ô theo yêu cầu) */}
         <div className="space-y-2">
-          <label className="text-[10px] font-bold text-text-dim uppercase tracking-wider block">
+          <label className="text-xs font-black uppercase tracking-wider block" style={{ color: '#090d16' }}>
             Nội dung bao gồm trong báo cáo
           </label>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            {/* Box 1: BMI */}
             <button
               type="button"
               onClick={() => setIncludeBmi(!includeBmi)}
               className={cn(
-                "flex items-center gap-2.5 p-2.5 rounded-xl border transition-all text-left cursor-pointer",
-                includeBmi ? "bg-primary/10 border-primary/30 text-white" : "bg-white/[0.02] border-white/5 text-text-dim"
+                "flex items-center gap-2.5 p-3 rounded-2xl border-2 transition-all text-left cursor-pointer shadow-xs",
+                includeBmi 
+                  ? "bg-teal-50 border-teal-500" 
+                  : "bg-white border-slate-300 hover:bg-slate-50"
               )}
             >
-              <div className={cn("w-4 h-4 rounded flex items-center justify-center border", includeBmi ? "bg-primary text-bg border-primary" : "border-white/20")}>
-                {includeBmi && <Check className="w-3 h-3 stroke-[3]" />}
+              <div className={cn("w-4.5 h-4.5 rounded-md flex items-center justify-center border-2 transition-colors shrink-0", includeBmi ? "bg-teal-600 text-white border-teal-600 shadow-xs" : "border-slate-400 bg-white")}>
+                {includeBmi && <Check className="w-3.5 h-3.5 stroke-[3] text-white" />}
               </div>
-              <Scale className="w-3.5 h-3.5 text-teal-400" />
-              <span>Chỉ số BMI & Thể trạng</span>
+              <Scale className="w-4 h-4 text-teal-600 shrink-0" />
+              <span className="font-extrabold text-xs sm:text-[13px] !text-black" style={{ color: '#000000' }}>
+                Chỉ số BMI & Thể trạng
+              </span>
             </button>
 
+            {/* Box 2: Vitals */}
             <button
               type="button"
               onClick={() => setIncludeVitals(!includeVitals)}
               className={cn(
-                "flex items-center gap-2.5 p-2.5 rounded-xl border transition-all text-left cursor-pointer",
-                includeVitals ? "bg-rose-500/10 border-rose-500/30 text-white" : "bg-white/[0.02] border-white/5 text-text-dim"
+                "flex items-center gap-2.5 p-3 rounded-2xl border-2 transition-all text-left cursor-pointer shadow-xs",
+                includeVitals 
+                  ? "bg-rose-50 border-rose-500" 
+                  : "bg-white border-slate-300 hover:bg-slate-50"
               )}
             >
-              <div className={cn("w-4 h-4 rounded flex items-center justify-center border", includeVitals ? "bg-rose-500 text-white border-rose-500" : "border-white/20")}>
-                {includeVitals && <Check className="w-3 h-3 stroke-[3]" />}
+              <div className={cn("w-4.5 h-4.5 rounded-md flex items-center justify-center border-2 transition-colors shrink-0", includeVitals ? "bg-rose-600 text-white border-rose-600 shadow-xs" : "border-slate-400 bg-white")}>
+                {includeVitals && <Check className="w-3.5 h-3.5 stroke-[3] text-white" />}
               </div>
-              <Heart className="w-3.5 h-3.5 text-rose-400" />
-              <span>Nhịp tim & Sinh hiệu</span>
+              <Heart className="w-4 h-4 text-rose-500 shrink-0" />
+              <span className="font-extrabold text-xs sm:text-[13px] !text-black" style={{ color: '#000000' }}>
+                Nhịp tim & Sinh hiệu
+              </span>
             </button>
 
+            {/* Box 3: Hydration */}
             <button
               type="button"
               onClick={() => setIncludeWater(!includeWater)}
               className={cn(
-                "flex items-center gap-2.5 p-2.5 rounded-xl border transition-all text-left cursor-pointer",
-                includeWater ? "bg-sky-500/10 border-sky-500/30 text-white" : "bg-white/[0.02] border-white/5 text-text-dim"
+                "flex items-center gap-2.5 p-3 rounded-2xl border-2 transition-all text-left cursor-pointer shadow-xs",
+                includeWater 
+                  ? "bg-sky-50 border-sky-500" 
+                  : "bg-white border-slate-300 hover:bg-slate-50"
               )}
             >
-              <div className={cn("w-4 h-4 rounded flex items-center justify-center border", includeWater ? "bg-sky-500 text-white border-sky-500" : "border-white/20")}>
-                {includeWater && <Check className="w-3 h-3 stroke-[3]" />}
+              <div className={cn("w-4.5 h-4.5 rounded-md flex items-center justify-center border-2 transition-colors shrink-0", includeWater ? "bg-sky-600 text-white border-sky-600 shadow-xs" : "border-slate-400 bg-white")}>
+                {includeWater && <Check className="w-3.5 h-3.5 stroke-[3] text-white" />}
               </div>
-              <Droplets className="w-3.5 h-3.5 text-sky-400" />
-              <span>Nhật ký nước & Giấc ngủ</span>
+              <Droplets className="w-4 h-4 text-sky-500 shrink-0" />
+              <span className="font-extrabold text-xs sm:text-[13px] !text-black" style={{ color: '#000000' }}>
+                Nhật ký nước & Giấc ngủ
+              </span>
             </button>
 
+            {/* Box 4: TCM Advice */}
             <button
               type="button"
               onClick={() => setIncludeAdvice(!includeAdvice)}
               className={cn(
-                "flex items-center gap-2.5 p-2.5 rounded-xl border transition-all text-left cursor-pointer",
-                includeAdvice ? "bg-amber-500/10 border-amber-500/30 text-white" : "bg-white/[0.02] border-white/5 text-text-dim"
+                "flex items-center gap-2.5 p-3 rounded-2xl border-2 transition-all text-left cursor-pointer shadow-xs",
+                includeAdvice 
+                  ? "bg-amber-50 border-amber-500" 
+                  : "bg-white border-slate-300 hover:bg-slate-50"
               )}
             >
-              <div className={cn("w-4 h-4 rounded flex items-center justify-center border", includeAdvice ? "bg-amber-500 text-bg border-amber-500" : "border-white/20")}>
-                {includeAdvice && <Check className="w-3 h-3 stroke-[3]" />}
+              <div className={cn("w-4.5 h-4.5 rounded-md flex items-center justify-center border-2 transition-colors shrink-0", includeAdvice ? "bg-amber-600 text-white border-amber-600 shadow-xs" : "border-slate-400 bg-white")}>
+                {includeAdvice && <Check className="w-3.5 h-3.5 stroke-[3] text-white" />}
               </div>
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Lời khuyên Đông Y</span>
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span className="font-extrabold text-xs sm:text-[13px] !text-black" style={{ color: '#000000' }}>
+                Lời khuyên Đông Y
+              </span>
             </button>
           </div>
         </div>
 
-        {/* Action Buttons: PDF or PNG or Đóng */}
-        <div className="pt-2 border-t border-white/5 space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Action Buttons: Nền xanh chữ trắng theo yêu cầu người dùng */}
+        <div className="pt-2 border-t border-slate-200 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={handleExportPDF}
               disabled={exportingType !== null}
-              className="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-primary text-bg font-bold text-xs uppercase tracking-wider shadow-lg hover:brightness-110 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: '#0d9488', color: '#ffffff' }}
+              className="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider shadow-md hover:shadow-lg active:scale-95 transition-all cursor-pointer disabled:opacity-50 !text-white hover:bg-teal-700"
             >
               {exportingType === 'pdf' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4.5 h-4.5 animate-spin text-white" />
               ) : (
-                <FileText className="w-4 h-4" />
+                <FileText className="w-4.5 h-4.5 text-white" />
               )}
-              Xuất File PDF Đầy Đủ
+              <span className="text-white !text-white font-extrabold">Xuất File PDF Đầy Đủ</span>
             </button>
 
             <button
               type="button"
               onClick={handleExportImage}
               disabled={exportingType !== null}
-              className="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-white font-bold text-xs uppercase tracking-wider border border-white/10 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: '#059669', color: '#ffffff' }}
+              className="flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl font-black text-xs sm:text-sm uppercase tracking-wider shadow-md hover:shadow-lg active:scale-95 transition-all cursor-pointer disabled:opacity-50 !text-white hover:bg-emerald-700"
             >
               {exportingType === 'image' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4.5 h-4.5 animate-spin text-white" />
               ) : (
-                <ImageIcon className="w-4 h-4 text-primary" />
+                <ImageIcon className="w-4.5 h-4.5 text-white" />
               )}
-              Lưu Ảnh Tóm Tắt (PNG)
+              <span className="text-white !text-white font-extrabold">Lưu Ảnh Tóm Tắt (PNG)</span>
             </button>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 text-text-dim hover:text-white font-bold text-xs uppercase tracking-wider border border-white/5 transition-all cursor-pointer flex items-center justify-center gap-2"
+            className="w-full py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 hover:text-slate-950 font-bold text-xs sm:text-sm uppercase tracking-wider border border-slate-200 transition-all cursor-pointer flex items-center justify-center gap-2"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4 text-slate-600" />
             <span>Đóng</span>
           </button>
         </div>
+
+        {/* Modal thông báo xuất file thành công & Hỗ trợ Mobile mở/chia sẻ trực tiếp */}
+        <AnimatePresence>
+          {exportSuccess && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-50 bg-slate-950/80 backdrop-blur-sm rounded-none lg:rounded-3xl flex items-center justify-center p-4"
+            >
+              <motion.div
+                initial={{ scale: 0.9, y: 15 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.9, y: 15 }}
+                className="bg-white rounded-2xl p-5 max-w-sm w-full space-y-4 shadow-2xl border border-slate-200 text-center"
+              >
+                <div className="w-13 h-13 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-xs">
+                  <Check className="w-7 h-7 stroke-[3]" />
+                </div>
+
+                <div>
+                  <h4 className="font-bold text-base sm:text-lg text-slate-900" style={{ color: '#090d16' }}>
+                    {exportSuccess.type === 'pdf' ? 'Đã Xuất File PDF Thành Công!' : 'Đã Tạo Ảnh Tóm Tắt Thành Công!'}
+                  </h4>
+                  <p className="text-xs text-slate-600 mt-1">
+                    {exportSuccess.type === 'pdf'
+                      ? 'File PDF đã được tải xuống thư mục Tải về (Downloads) trên máy của bạn.'
+                      : 'Hình ảnh đã được tải về máy. Bạn có thể xem trước hoặc chia sẻ ngay bên dưới.'}
+                  </p>
+                </div>
+
+                {exportSuccess.type === 'image' && (
+                  <div className="space-y-2">
+                    <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-slate-900 p-1.5 shadow-inner">
+                      <img 
+                        src={exportSuccess.url} 
+                        alt="Báo cáo sức khỏe tóm tắt" 
+                        className="w-full rounded-lg object-contain shadow-sm" 
+                      />
+                    </div>
+                    <div className="p-2 rounded-lg bg-teal-50 border border-teal-200 text-left">
+                      <p className="text-[11px] text-teal-900 font-medium leading-relaxed">
+                        💡 <strong>Mẹo trên Mobile/Tablet:</strong> Bạn có thể <strong>chạm giữ vào hình ảnh trên 1 giây</strong> để chọn <span className="underline font-bold">Lưu hình ảnh</span> vào Thư viện Ảnh (Photos) hoặc gửi trực tiếp qua Zalo/Tin nhắn.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2 pt-1">
+                  {/* Nút chia sẻ qua Native Share (Zalo, Drive, Gmail...) */}
+                  {typeof navigator !== 'undefined' && navigator.share && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          if (exportSuccess.blob) {
+                            const file = new File([exportSuccess.blob], exportSuccess.fileName, {
+                              type: exportSuccess.type === 'pdf' ? 'application/pdf' : 'image/png'
+                            });
+                            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                              await navigator.share({
+                                files: [file],
+                                title: 'Báo cáo sức khỏe - Tu Tuệ Y Quán',
+                                text: 'Báo cáo tổng hợp sức khỏe cá nhân'
+                              });
+                              return;
+                            }
+                          }
+                          await navigator.share({
+                            title: 'Báo cáo sức khỏe - Tu Tuệ Y Quán',
+                            url: exportSuccess.url
+                          });
+                        } catch (err: any) {
+                          if (err.name !== 'AbortError') {
+                            console.warn("Share failed:", err);
+                          }
+                        }
+                      }}
+                      style={{ backgroundColor: '#0d9488', color: '#ffffff' }}
+                      className="w-full py-2.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm cursor-pointer hover:bg-teal-700 !text-white"
+                    >
+                      <Share2 className="w-4 h-4 text-white" />
+                      <span>Chia Sẻ (Zalo, Tin Nhắn, Drive...)</span>
+                    </button>
+                  )}
+
+                  {/* Nút tải lại file */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerFileDownload(exportSuccess.url, exportSuccess.fileName);
+                    }}
+                    className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 border border-slate-300 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 text-slate-700" />
+                    <span>Tải Lại File</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setExportSuccess(null)}
+                    className="w-full py-2 text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                  >
+                    Đóng thông báo
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </motion.div>
-    </div>
+    </motion.div>
   );
 }

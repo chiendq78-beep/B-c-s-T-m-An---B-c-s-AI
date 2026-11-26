@@ -32,6 +32,7 @@ import VitalsSensoryDashboard from '../VitalsSensoryDashboard';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 import { registerModal } from '../../utils/modalManager';
+import { resolveAnatomyImageUrl } from '../../utils/anatomyImageResolver';
 
 interface AnatomyViewProps {
   setActiveView?: (view: any) => void;
@@ -121,7 +122,7 @@ export default function AnatomyView({ setActiveView }: AnatomyViewProps) {
         setSelectedPart(null);
         setIsSystemDropdownOpen(false);
         setSearchTerm('');
-        setSelectedSystemId('all');
+        setSelectedSystemId(null);
         window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
         const mainEl = document.querySelector('main');
         if (mainEl) mainEl.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
@@ -132,40 +133,27 @@ export default function AnatomyView({ setActiveView }: AnatomyViewProps) {
     return () => window.removeEventListener('app-reset-to-root', handleResetToRoot);
   }, []);
 
-  // Register organ system detail, sub-tabs, dropdown, and search in global modal manager
-  // so edge swipe navigates back through the hierarchy and only exits app at root Anatomy map
+  // Register organ system detail & dropdown in global modal manager (Tầng 1)
   useEffect(() => {
     if (!isSystemDropdownOpen) return;
-    const unregister = registerModal('anatomy-dropdown', () => setIsSystemDropdownOpen(false));
+    const unregister = registerModal('anatomy-dropdown', () => setIsSystemDropdownOpen(false), {
+      pageTitle: 'Cơ thể',
+      modalName: 'Menu hệ cơ quan'
+    });
     return () => unregister();
   }, [isSystemDropdownOpen]);
 
+  // Bộ lọc Hệ cơ quan (khi chọn 1 hệ cơ quan cụ thể)
   useEffect(() => {
-    if (!isSearchFocused && !searchTerm.trim()) return;
-    const unregister = registerModal('anatomy-search', () => {
-      setIsSearchFocused(false);
-      setSearchTerm('');
-    });
-    return () => unregister();
-  }, [isSearchFocused, searchTerm]);
-
-  // Trang chi tiết Hệ cơ quan (khi chọn 1 hệ cơ quan cụ thể)
-  useEffect(() => {
-    if (selectedSystemId === 'all') return;
+    if (!selectedSystemId) return;
     const unregister = registerModal('anatomy-system-detail', () => {
-      setSelectedSystemId('all');
+      setSelectedSystemId(null);
+    }, {
+      pageTitle: 'Cơ thể',
+      modalName: 'Chi tiết hệ cơ quan'
     });
     return () => unregister();
   }, [selectedSystemId]);
-
-  // Thẻ/tab con: 3D hoặc danh sách Hệ cơ quan
-  useEffect(() => {
-    if (subTab === 'map') return;
-    const unregister = registerModal('anatomy-subtab', () => {
-      setSubTab('map');
-    });
-    return () => unregister();
-  }, [subTab]);
 
   // Find currently selected system
   const currentSystem = useMemo(() => {
@@ -236,7 +224,7 @@ export default function AnatomyView({ setActiveView }: AnatomyViewProps) {
   };
 
   return (
-    <div className="p-3 sm:p-5 space-y-3 sm:space-y-4 min-h-full pb-28">
+    <div className="p-3 sm:p-5 space-y-3 sm:space-y-4 min-h-full pb-28 bg-white">
       {/* 1. Page Header (Đưa lên đầu trang) */}
       <section className="bg-white rounded-2xl p-3.5 sm:p-4 text-slate-900 shadow-xs border border-slate-200 relative overflow-hidden">
         <div className="space-y-0.5">
@@ -383,7 +371,7 @@ export default function AnatomyView({ setActiveView }: AnatomyViewProps) {
                                 <div className="w-8 h-8 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0 flex items-center justify-center">
                                   {part.illustrationUrl ? (
                                     <img
-                                      src={part.illustrationUrl}
+                                      src={resolveAnatomyImageUrl(part.illustrationUrl)}
                                       alt={part.name_vi}
                                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                       onError={(e) => {

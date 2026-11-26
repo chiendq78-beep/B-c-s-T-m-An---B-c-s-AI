@@ -100,9 +100,11 @@ export function getTrackForExercise(exerciseId?: string, category?: string): Wor
 class WorkoutMusicEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
   private isRunning: boolean = false;
   private currentVibe: WorkoutTrack['vibe'] = 'zen_bowl';
-  private volume: number = 0.55;
+  private volume: number = 0.85;
+  private readonly gainMultiplier: number = 2.4;
   private isMuted: boolean = false;
   private intervalTimer: any = null;
   private activeNodes: (AudioNode | OscillatorNode)[] = [];
@@ -113,10 +115,27 @@ class WorkoutMusicEngine {
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : this.volume, this.ctx.currentTime);
-        this.masterGain.connect(this.ctx.destination);
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+        this.compressor.knee.setValueAtTime(12, this.ctx.currentTime);
+        this.compressor.ratio.setValueAtTime(4, this.ctx.currentTime);
+        this.compressor.attack.setValueAtTime(0.005, this.ctx.currentTime);
+        this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
+
+        this.masterGain.gain.setValueAtTime(
+          this.isMuted ? 0 : this.volume * this.gainMultiplier,
+          this.ctx.currentTime
+        );
+        this.masterGain.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
       }
     }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  public unlock() {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
@@ -187,7 +206,7 @@ class WorkoutMusicEngine {
   public setVolume(val: number) {
     this.volume = Math.max(0, Math.min(1, val));
     if (this.masterGain && this.ctx) {
-      const targetGain = this.isMuted ? 0 : this.volume;
+      const targetGain = this.isMuted ? 0 : this.volume * this.gainMultiplier;
       this.masterGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.05);
     }
   }
@@ -199,7 +218,7 @@ class WorkoutMusicEngine {
   public setMuted(muted: boolean) {
     this.isMuted = muted;
     if (this.masterGain && this.ctx) {
-      const targetGain = this.isMuted ? 0 : this.volume;
+      const targetGain = this.isMuted ? 0 : this.volume * this.gainMultiplier;
       this.masterGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.05);
     }
   }
@@ -238,7 +257,7 @@ class WorkoutMusicEngine {
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(450, ctx.currentTime);
 
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
 
       osc.connect(filter);
       filter.connect(gain);
@@ -260,7 +279,7 @@ class WorkoutMusicEngine {
         osc.frequency.setValueAtTime(f, t);
         
         // Gentle strike with long exponential decay
-        const amp = 0.12 / (idx + 1);
+        const amp = 0.24 / (idx + 1);
         gain.gain.setValueAtTime(amp, t);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + 6.5);
 
@@ -309,7 +328,7 @@ class WorkoutMusicEngine {
         filter.frequency.exponentialRampToValueAtTime(450, t + 3.8);
 
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.08, t + 1.5);
+        gain.gain.linearRampToValueAtTime(0.16, t + 1.5);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
 
         osc.connect(filter);
@@ -353,7 +372,7 @@ class WorkoutMusicEngine {
     streamFilter.Q.setValueAtTime(0.8, ctx.currentTime);
 
     const streamGain = ctx.createGain();
-    streamGain.gain.setValueAtTime(0.12, ctx.currentTime);
+    streamGain.gain.setValueAtTime(0.22, ctx.currentTime);
 
     whiteNoise.connect(streamFilter);
     streamFilter.connect(streamGain);
@@ -374,7 +393,7 @@ class WorkoutMusicEngine {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(note, t);
 
-      gain.gain.setValueAtTime(0.09, t);
+      gain.gain.setValueAtTime(0.18, t);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
 
       osc.connect(gain);
@@ -397,7 +416,7 @@ class WorkoutMusicEngine {
     const droneGain = ctx.createGain();
     drone.type = 'sine';
     drone.frequency.setValueAtTime(73.42, ctx.currentTime); // D2
-    droneGain.gain.setValueAtTime(0.07, ctx.currentTime);
+    droneGain.gain.setValueAtTime(0.13, ctx.currentTime);
     drone.connect(droneGain);
     droneGain.connect(this.masterGain);
     drone.start();
@@ -427,7 +446,7 @@ class WorkoutMusicEngine {
 
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.14, t + 3.0);
+      gain.gain.linearRampToValueAtTime(0.24, t + 3.0);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 7.2);
 
       noise.connect(filter);
@@ -452,7 +471,7 @@ class WorkoutMusicEngine {
     const droneGain = ctx.createGain();
     drone.type = 'triangle';
     drone.frequency.setValueAtTime(110, ctx.currentTime); // A2
-    droneGain.gain.setValueAtTime(0.06, ctx.currentTime);
+    droneGain.gain.setValueAtTime(0.12, ctx.currentTime);
     drone.connect(droneGain);
     droneGain.connect(this.masterGain);
     drone.start();
@@ -471,7 +490,7 @@ class WorkoutMusicEngine {
       osc.frequency.linearRampToValueAtTime(note + 2, t + 1.5); // subtle pitch glide
 
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.12, t + 0.4);
+      gain.gain.linearRampToValueAtTime(0.22, t + 0.4);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
 
       osc.connect(gain);
@@ -505,7 +524,7 @@ class WorkoutMusicEngine {
     rainFilter.frequency.setValueAtTime(1200, ctx.currentTime);
 
     const rainGain = ctx.createGain();
-    rainGain.gain.setValueAtTime(0.08, ctx.currentTime);
+    rainGain.gain.setValueAtTime(0.15, ctx.currentTime);
 
     rainSource.connect(rainFilter);
     rainFilter.connect(rainGain);
@@ -534,7 +553,7 @@ class WorkoutMusicEngine {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, t + i * 0.06);
 
-        gain.gain.setValueAtTime(0.09, t + i * 0.06);
+        gain.gain.setValueAtTime(0.18, t + i * 0.06);
         gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.06 + 3.8);
 
         osc.connect(gain);

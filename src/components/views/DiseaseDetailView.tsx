@@ -25,7 +25,6 @@ import {
 import { cn } from '../../lib/utils';
 import { chatWithAI } from '../../services/gemini';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { registerModal } from '../../utils/modalManager';
 
 interface Disease {
   id: string;
@@ -89,7 +88,6 @@ export default function DiseaseDetailView({ disease, onBack, onHerbClick, onExer
     };
     window.addEventListener('keydown', handleKeyDown);
 
-    const unregister = registerModal('disease-detail-fullscreen', onBack);
     const handleBackGesture = (e: Event) => {
       e.preventDefault();
       onBack();
@@ -99,7 +97,6 @@ export default function DiseaseDetailView({ disease, onBack, onHerbClick, onExer
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('app-back-press', handleBackGesture);
-      unregister();
     };
   }, [onBack]);
 
@@ -156,13 +153,15 @@ export default function DiseaseDetailView({ disease, onBack, onHerbClick, onExer
 
   const content = (
     <motion.div 
-      initial={{ opacity: 0, scale: 0.99, y: 12 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.99, y: 12 }}
-      transition={{ duration: 0.22, ease: "easeOut" }}
-      className="fixed inset-0 z-[60] flex flex-col h-screen w-screen bg-bg overflow-hidden select-text text-slate-900"
+      key="disease-detail-view-container"
+      initial={{ x: '100%', opacity: 0.95 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: '100%', opacity: 0 }}
+      transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+      className="fixed inset-0 z-[60] flex flex-col h-screen w-screen bg-white overflow-hidden select-text text-slate-900 will-change-transform"
       role="dialog"
       aria-modal="true"
+      data-modal="true"
       aria-label={disease.name_vi}
     >
       {/* Full-Screen Top Navigation Bar with Mobile Safe Area / Status Bar Clearance & Light Green Header */}

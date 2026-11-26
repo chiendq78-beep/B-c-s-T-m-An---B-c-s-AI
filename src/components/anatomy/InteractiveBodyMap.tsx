@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AnatomyPartData } from '../../data/anatomyData';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { registerModal } from '../../utils/modalManager';
 
 const maleAnatomyImg = new URL('../../assets/images/male_anatomy_figure_1788081873538.jpg', import.meta.url).href;
 const femaleAnatomyImg = new URL('../../assets/images/female_anatomy_figure_1788081894873.jpg', import.meta.url).href;
@@ -38,9 +39,14 @@ export default function InteractiveBodyMap({
   const [depthMode, setDepthMode] = useState<'composite' | 'xray' | 'thermal'>('composite');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
-  // Close fullscreen on Escape key press or back navigation
+  // Close fullscreen on Escape key press or back navigation (Tầng 1)
   useEffect(() => {
     if (!isFullscreen) return;
+
+    const unregister = registerModal('interactive-map-fullscreen', () => setIsFullscreen(false), {
+      pageTitle: 'Giải phẫu',
+      modalName: 'Mô hình toàn màn hình'
+    });
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -56,17 +62,43 @@ export default function InteractiveBodyMap({
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('app-back-press', handleBackPress);
     return () => {
+      unregister();
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('app-back-press', handleBackPress);
     };
   }, [isFullscreen]);
 
+  // Bản đồ ID điểm đại diện duy nhất cho từng hệ khi xem Tổng thể toàn bộ cơ thể
+  const SYSTEM_REPRESENTATIVE_MAP: Record<string, string> = {
+    SKELETAL: 'skele_spine',            // Cột sống đại diện hệ xương
+    MUSCULAR: 'musc_system_overview',    // Cơ bắp toàn thân đại diện hệ cơ
+    NERVOUS: 'nerv_cns',                 // Não bộ CNS đại diện hệ thần kinh
+    CARDIOVASCULAR: 'circ_heart',        // Trái tim đại diện hệ tuần hoàn
+    RESPIRATORY: 'resp_lungs',           // Hai lá phổi đại diện hệ hô hấp
+    DIGESTIVE: 'digest_system',          // Hệ tiêu hóa đại diện
+    URINARY: 'urin_kidneys',             // Thận đại diện hệ tiết niệu
+    ENDOCRINE: 'endo_glands',            // Tuyến nội tiết đại diện
+    IMMUNE_LYMPHATIC: 'immune_system',   // Hệ miễn dịch - bạch huyết đại diện
+    REPRODUCTIVE: gender === 'female' ? 'repro_female' : 'repro_male',
+    INTEGUMENTARY: 'skin_system',        // Hệ da đại diện
+    SPECIAL_SENSES: 'senses_all'         // Hệ giác quan đại diện
+  };
+
   // Filter parts with hotspot that match current gender and system filter
   const visibleHotspots = parts.filter(p => {
     if (!p.hotspot) return false;
-    if (selectedSystemId && p.systemId !== selectedSystemId) return false;
     if (p.gender && p.gender !== 'both' && p.gender !== gender) return false;
-    return true;
+
+    // TRƯỜNG HỢP 1: Khi người dùng ĐÃ CHỌN 1 HỆ CỤ THỂ TRÊN DANH SÁCH LỌC (selectedSystemId):
+    // -> HIỂN THỊ ĐẦY ĐỦ TẤT CẢ CÁC ĐIỂM CON / BỘ PHẬN CỦA HỆ ĐÓ TRÊN MÔ HÌNH!
+    if (selectedSystemId) {
+      return p.systemId === selectedSystemId;
+    }
+
+    // TRƯỜNG HỢP 2: Khi người dùng xem TẤT CẢ CÁC HỆ (selectedSystemId === null):
+    // -> MỖI HỆ CHỈ HIỂN THỊ ĐÚNG 1 ĐIỂM ĐẠI DIỆN để mô hình luôn thoáng, tinh gọn, chuẩn mực!
+    const repId = SYSTEM_REPRESENTATIVE_MAP[p.systemId];
+    return p.id === repId;
   });
 
   // Render Fullscreen View Mode
@@ -247,9 +279,11 @@ export default function InteractiveBodyMap({
                       <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-70 ${
                         isSelected ? 'bg-teal-400' : 'bg-teal-400/60'
                       }`}></span>
-                      <span className={`relative inline-flex rounded-full h-4 w-4 sm:h-4.5 sm:w-4.5 border-2 border-white shadow-lg ${
+                      <span className={`relative inline-flex rounded-full items-center justify-center h-4 w-4 sm:h-5 sm:w-5 border-2 border-white shadow-lg text-[9.5px] font-bold text-white select-none ${
                         isSelected ? 'bg-teal-500 ring-4 ring-teal-400/50' : 'bg-teal-600 group-hover:bg-teal-400'
-                      }`}></span>
+                      }`}>
+                        {selectedSystemId ? (partIdx + 1) : null}
+                      </span>
                     </span>
 
                     {/* Hotspot Floating Tooltip Label */}
@@ -424,9 +458,11 @@ export default function InteractiveBodyMap({
                     <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-60 ${
                       isSelected ? 'bg-teal-500' : 'bg-teal-400/50'
                     }`}></span>
-                    <span className={`relative inline-flex rounded-full h-3.5 w-3.5 sm:h-4 sm:w-4 border-2 border-white shadow-md ${
+                    <span className={`relative inline-flex rounded-full items-center justify-center h-3.5 w-3.5 sm:h-4.5 sm:w-4.5 border-2 border-white shadow-md text-[8.5px] font-bold text-white select-none ${
                       isSelected ? 'bg-teal-600 ring-2 ring-teal-300' : 'bg-teal-600 group-hover:bg-teal-500'
-                    }`}></span>
+                    }`}>
+                      {selectedSystemId ? (partIdx + 1) : null}
+                    </span>
                   </span>
 
                   {/* Hotspot Floating Tooltip Label */}
@@ -445,7 +481,9 @@ export default function InteractiveBodyMap({
         {/* Bottom Floating Hint & Fullscreen Action */}
         <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between pointer-events-none">
           <div className="px-2.5 py-1 bg-white/85 backdrop-blur-xs rounded-lg border border-slate-200/80 text-[10.5px] text-slate-600 font-medium shadow-2xs">
-            {isEn ? "💡 Click glowing hotspots to open organ" : "💡 Chạm vào điểm sáng để mở cơ quan"}
+            {selectedSystemId 
+              ? (isEn ? `💡 Showing ${visibleHotspots.length} sub-systems on model` : `💡 Đang hiện ${visibleHotspots.length} hệ con trên mô hình`)
+              : (isEn ? "💡 Click glowing hotspots to open organ" : "💡 Chạm vào điểm sáng để mở cơ quan")}
           </div>
 
           <button

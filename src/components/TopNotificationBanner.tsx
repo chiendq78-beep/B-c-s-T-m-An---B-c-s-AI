@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Droplets, Pill, Activity, Bell, X, Check, ExternalLink } from 'lucide-react';
 import { AppNotificationItem, isVitalsOrMetric } from '../services/reminderService';
+import { registerModal } from '../utils/modalManager';
 import { cn } from '../lib/utils';
 
 interface TopNotificationBannerProps {
@@ -41,6 +42,19 @@ export default function TopNotificationBanner({
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };
   }, []);
+
+  // Register active notification banner in modal manager (Tầng 1)
+  useEffect(() => {
+    if (!currentNotification) return;
+    const unregister = registerModal('top-notification-banner', () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      setCurrentNotification(null);
+    }, {
+      pageTitle: 'Thông báo',
+      modalName: 'Thông báo nổi'
+    });
+    return () => unregister();
+  }, [currentNotification]);
 
   const handleDismiss = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -198,16 +212,6 @@ export default function TopNotificationBanner({
                   </button>
                 )}
 
-                {isVitals && (
-                  <button
-                    type="button"
-                    onClick={handleActionClick}
-                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10.5px] uppercase tracking-wider shadow-2xs flex items-center gap-1 transition-all cursor-pointer active:scale-95"
-                  >
-                    <Activity className="w-3.5 h-3.5 stroke-[3]" />
-                    <span>Ghi chỉ số ngay</span>
-                  </button>
-                )}
 
                 <button
                   type="button"

@@ -108,7 +108,10 @@ export default function NotificationSettingsModal({
   // Register in modal stack
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('notification-settings-modal', onClose);
+    const unregister = registerModal('notification-settings-modal', onClose, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Cài đặt thông báo & Nhắc nhở'
+    });
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -230,6 +233,10 @@ export default function NotificationSettingsModal({
   // Toggle Medication on/off
   const toggleMedication = async (med: MedicationItem) => {
     const nextState = !med.enabled;
+    if (nextState && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      const p = await reminderService.requestNotificationPermission();
+      setPermission(p);
+    }
     setMedications(prev => prev.map(m => m.id === med.id ? { ...m, enabled: nextState } : m));
     
     if (user && !med.id.startsWith('demo-')) {
@@ -276,6 +283,11 @@ export default function NotificationSettingsModal({
     e.preventDefault();
     if (!newMedName.trim()) return;
 
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      const p = await reminderService.requestNotificationPermission();
+      setPermission(p);
+    }
+
     const newItem: MedicationItem = {
       id: user ? 'temp-' + Date.now() : 'local-' + Date.now(),
       medName: newMedName.trim(),
@@ -312,7 +324,15 @@ export default function NotificationSettingsModal({
   };
 
   // Toggle Vitals Schedule
-  const toggleVitalsSchedule = (id: string) => {
+  const toggleVitalsSchedule = async (id: string) => {
+    const targetItem = vitalsSchedules.find(s => s.id === id);
+    const nextEnabled = targetItem ? !targetItem.enabled : true;
+
+    if (nextEnabled && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      const p = await reminderService.requestNotificationPermission();
+      setPermission(p);
+    }
+
     setVitalsSchedules(prev => {
       const next = prev.map(s => s.id === id ? { ...s, enabled: !s.enabled } : s);
       localStorage.setItem('vitalsReminderSchedules', JSON.stringify(next));
@@ -397,11 +417,14 @@ export default function NotificationSettingsModal({
   return (
     <motion.div
       key="notification-settings-modal-container"
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 15 }}
-      transition={{ duration: 0.2 }}
-      className="fixed inset-0 z-[100] w-full h-full flex flex-col bg-[#FAF9F5] overflow-hidden"
+      initial={{ x: '100%', opacity: 0.95 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: '100%', opacity: 0 }}
+      transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+      data-modal="true"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[100] w-full h-full flex flex-col bg-white overflow-hidden will-change-transform"
     >
       {/* Top Header Full Screen */}
       <div className="w-full bg-gradient-to-r from-teal-50 via-emerald-50/70 to-white border-b border-teal-100/90 shadow-2xs shrink-0 pt-[calc(max(env(safe-area-inset-top,0px),34px)+0.5rem)] sm:pt-4 pb-3.5 px-4 sm:px-8">
@@ -561,7 +584,14 @@ export default function NotificationSettingsModal({
                 {/* Main Toggle Switch */}
                 <button
                   type="button"
-                  onClick={() => setWaterEnabled(!waterEnabled)}
+                  onClick={async () => {
+                    const nextVal = !waterEnabled;
+                    if (nextVal && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                      const p = await reminderService.requestNotificationPermission();
+                      setPermission(p);
+                    }
+                    setWaterEnabled(nextVal);
+                  }}
                   className={cn(
                     "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out",
                     waterEnabled ? "bg-teal-600" : "bg-slate-300"

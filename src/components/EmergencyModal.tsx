@@ -172,7 +172,10 @@ export default function EmergencyModal({ isOpen, onClose }: EmergencyModalProps)
 
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('emergency-modal', onClose);
+    const unregister = registerModal('emergency-modal', onClose, {
+      pageTitle: 'Tổng quan',
+      modalName: 'Cấp cứu & Hỗ trợ y tế khẩn cấp'
+    });
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -186,15 +189,17 @@ export default function EmergencyModal({ isOpen, onClose }: EmergencyModalProps)
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] w-screen h-screen flex flex-col bg-white overflow-hidden select-none">
-      {/* Modal Card Fullscreen */}
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 15 }}
-        transition={{ duration: 0.2 }}
-        className="w-full h-full min-h-screen bg-white flex flex-col overflow-hidden"
-      >
+    <motion.div 
+      key="emergency-modal-root"
+      initial={{ x: '100%', opacity: 0.95 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: '100%', opacity: 0 }}
+      transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+      data-modal="true" 
+      role="dialog" 
+      aria-modal="true" 
+      className="fixed inset-0 z-[100] w-screen h-screen flex flex-col bg-white overflow-hidden select-none will-change-transform"
+    >
         {/* Urgent Teal Green Header: Nền xanh, chữ trắng */}
         <div className="emergency-header bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-700 text-force-white p-4 sm:p-6 pt-[calc(max(env(safe-area-inset-top,0px),16px)+0.5rem)] relative overflow-hidden flex-shrink-0 shadow-lg">
           <div className="max-w-2xl mx-auto w-full">
@@ -451,7 +456,6 @@ export default function EmergencyModal({ isOpen, onClose }: EmergencyModalProps)
             </button>
           </div>
         </div>
-      </motion.div>
-    </div>
+    </motion.div>
   );
 }
