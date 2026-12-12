@@ -983,17 +983,17 @@ export default function HerbView() {
                         className="w-full h-full object-cover bg-white group-hover:scale-105 transition-transform duration-700 brightness-[1.03] contrast-[1.02]" 
                       />
                       
-                      {/* Botanical Family & Subtitle Badge - Màu sáng trắng trên nền kính tối cao cấp */}
+                      {/* Botanical Family & Subtitle Badge - Nền kính tối dịu sáng vừa phải, giữ chữ trắng sắc nét */}
                       <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap z-10" data-image-overlay="true">
                         <span 
-                          className="text-[8px] sm:text-[8.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs drop-shadow-sm"
+                          className="text-[8px] sm:text-[8.5px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-700/75 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/35 shadow-xs drop-shadow-sm"
                           style={{ color: '#FFFFFF' }}
                         >
                           {herb.family}
                         </span>
                         {isEn ? (
                           <span 
-                            className="text-[8.5px] sm:text-[9px] font-semibold tracking-normal px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs drop-shadow-sm"
+                            className="text-[8.5px] sm:text-[9px] font-semibold tracking-normal px-2.5 py-0.5 rounded-full bg-slate-700/75 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/35 shadow-xs drop-shadow-sm"
                             style={{ color: '#FFFFFF' }}
                           >
                             {herb.name_vi}
@@ -1001,7 +1001,7 @@ export default function HerbView() {
                         ) : (
                           herb.name_en && (
                             <span 
-                              className="text-[8.5px] sm:text-[9px] font-semibold tracking-normal px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs drop-shadow-sm"
+                              className="text-[8.5px] sm:text-[9px] font-semibold tracking-normal px-2.5 py-0.5 rounded-full bg-slate-700/75 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/35 shadow-xs drop-shadow-sm"
                               style={{ color: '#FFFFFF' }}
                             >
                               {herb.name_en}
@@ -1016,7 +1016,7 @@ export default function HerbView() {
                         className={`absolute top-2.5 right-2.5 w-7 h-7 backdrop-blur-md rounded-full flex items-center justify-center border transition-all cursor-pointer shadow-2xs z-10 ${
                           isSaved 
                             ? 'bg-amber-500/90 text-white border-amber-300' 
-                            : 'bg-slate-950/70 text-white border-white/25 hover:bg-slate-900 hover:text-white'
+                            : 'bg-slate-700/70 text-white border-white/30 hover:bg-slate-600/85 hover:text-white'
                         }`}
                         title={isSaved ? (isEn ? 'Saved' : 'Đã lưu trữ') : (isEn ? 'Save herb' : 'Lưu trữ vị thuốc')}
                       >
@@ -1025,7 +1025,7 @@ export default function HerbView() {
 
                       {/* Part Used on bottom left of image - Chữ màu sáng trắng nổi bật */}
                       <div 
-                        className="absolute bottom-2 left-2.5 text-[8.5px] sm:text-[9px] font-mono flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-950/85 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/30 shadow-xs z-10"
+                        className="absolute bottom-2 left-2.5 text-[8.5px] sm:text-[9px] font-mono flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-700/75 backdrop-blur-md !text-white text-force-white herb-overlay-text border border-white/35 shadow-xs z-10"
                         style={{ color: '#FFFFFF' }}
                         data-image-overlay="true"
                       >
@@ -1164,17 +1164,17 @@ export default function HerbView() {
                   
                   <div className="absolute top-3 left-3 flex items-center gap-1.5 z-10" data-image-overlay="true">
                     <span 
-                      className={cn("text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full !text-white text-force-white herb-overlay-text shadow-xs bg-slate-950/80 backdrop-blur-md border border-white/25")}
+                      className={cn("text-[9px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full !text-white text-force-white herb-overlay-text shadow-xs bg-slate-700/75 backdrop-blur-md border border-white/35")}
                       style={{ color: '#FFFFFF' }}
                     >
                       {isEn ? (activeHerb.season === 'Mùa Xuân' ? 'Spring' : activeHerb.season === 'Mùa Hạ' ? 'Summer' : activeHerb.season === 'Mùa Thu' ? 'Autumn' : 'Winter') : activeHerb.season}
                     </span>
-                    <span className="bg-slate-950/75 backdrop-blur-md border border-white/20 p-1 rounded-full text-white">
+                    <span className="bg-slate-700/70 backdrop-blur-md border border-white/30 p-1 rounded-full text-white">
                       <Sun className="w-3 h-3 text-amber-400" />
                     </span>
                   </div>
 
-                  <div className="absolute bottom-3 left-3 right-3 text-left z-10 bg-slate-950/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/25" data-image-overlay="true">
+                  <div className="absolute bottom-3 left-3 right-3 text-left z-10 bg-slate-700/75 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/35" data-image-overlay="true">
                     <p 
                       className="text-[8px] font-mono font-bold !text-white text-force-white herb-overlay-text uppercase tracking-widest drop-shadow-sm opacity-90"
                       style={{ color: '#FFFFFF' }}

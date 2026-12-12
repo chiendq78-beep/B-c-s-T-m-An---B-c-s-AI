@@ -25,12 +25,16 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { registerModal } from '../../utils/modalManager';
 import { cn } from '../../lib/utils';
-import { 
-  workoutMusic, 
-  WORKOUT_TRACKS, 
-  WorkoutTrack, 
-  getTrackForExercise 
+import {
+  workoutMusic,
+  WORKOUT_TRACKS,
+  WorkoutTrack,
+  getTrackForExercise
 } from '../../services/workoutMusicService';
+import HumanPoseIllustration, {
+  HumanPoseType,
+  inferPoseTypeFromStep
+} from './HumanPoseIllustration';
 
 export interface ExerciseStepItem {
   id: string;
@@ -42,7 +46,7 @@ export interface ExerciseStepItem {
   purpose_en?: string;
   alignmentTip: string;
   alignmentTip_en?: string;
-  poseAnimationType: 'cat_cow' | 'child_pose' | 'bridge' | 'cobra' | 'knee_hug' | 'savasana' | 'default';
+  poseAnimationType: HumanPoseType;
 }
 
 export interface WorkoutExerciseData {
@@ -212,7 +216,7 @@ export default function ActiveWorkoutModal({
       durationSeconds: minutesPerStep * 60,
       purpose: st.split(':')[1]?.trim() || (isEn ? 'Therapeutic movement' : 'Động tác phục hồi'),
       alignmentTip: isEn ? 'Maintain steady rhythmic breathing and proper alignment.' : 'Giữ nhịp thở đều đặn và thả lỏng các nhóm cơ hỗ trợ.',
-      poseAnimationType: 'default'
+      poseAnimationType: inferPoseTypeFromStep(st, exercise.id, exercise.category)
     }));
   }, [exercise, isEn]);
 
@@ -1005,203 +1009,19 @@ export default function ActiveWorkoutModal({
   );
 }
 
-// Visual Pose Alignment Component (Interactive Vector Yoga Figures & Alignment Lines)
-function PoseVisualGuide({ 
-  type, 
-  isTimerRunning,
-  isEn 
-}: { 
-  type: string; 
+// Visual Pose Alignment Component (Anatomical Human Figures & Alignment Guides)
+function PoseVisualGuide({
+  type,
+  isTimerRunning
+}: {
+  type: string;
   isTimerRunning: boolean;
   isEn: boolean;
 }) {
   return (
-    <div className="relative w-full max-w-[250px] h-[68px] sm:h-[75px] flex items-center justify-center">
-      {type === 'cat_cow' && (
-        <svg viewBox="0 0 200 80" className="w-full h-full text-emerald-600 drop-shadow-xs">
-          {/* Floor Alignment line */}
-          <line x1="20" y1="70" x2="180" y2="70" stroke="#059669" strokeWidth="2" strokeDasharray="4 4" opacity="0.6" />
-          
-          {/* Hands and Knees */}
-          <circle cx="50" cy="68" r="3.5" fill="#047857" />
-          <circle cx="150" cy="68" r="3.5" fill="#047857" />
-
-          {/* Animated Spine Curve: Alternating Cat Arch & Cow Drop */}
-          <path 
-            d="M 50 68 L 50 45 Q 100 24 150 45 L 150 68" 
-            fill="none" 
-            stroke="#059669" 
-            strokeWidth="3.5" 
-            strokeLinecap="round"
-          >
-            <animate 
-              attributeName="d" 
-              dur="4s" 
-              repeatCount="indefinite"
-              values="
-                M 50 68 L 50 45 Q 100 20 150 45 L 150 68;
-                M 50 68 L 50 48 Q 100 55 150 48 L 150 68;
-                M 50 68 L 50 45 Q 100 20 150 45 L 150 68
-              " 
-            />
-          </path>
-
-          {/* Head & Neck Alignment */}
-          <circle cx="36" cy="40" r="7.5" fill="#0d9488">
-            <animate 
-              attributeName="cy" 
-              dur="4s" 
-              repeatCount="indefinite"
-              values="46; 30; 46"
-            />
-          </circle>
-
-          {/* Glowing vertebral alignment nodes */}
-          <circle cx="80" cy="30" r="3" fill="#f59e0b">
-            <animate attributeName="cy" dur="4s" repeatCount="indefinite" values="27; 52; 27" />
-          </circle>
-          <circle cx="100" cy="28" r="3" fill="#f59e0b">
-            <animate attributeName="cy" dur="4s" repeatCount="indefinite" values="24; 54; 24" />
-          </circle>
-          <circle cx="120" cy="30" r="3" fill="#f59e0b">
-            <animate attributeName="cy" dur="4s" repeatCount="indefinite" values="27; 52; 27" />
-          </circle>
-        </svg>
-      )}
-
-      {type === 'child_pose' && (
-        <svg viewBox="0 0 200 80" className="w-full h-full text-emerald-600 drop-shadow-xs">
-          <line x1="20" y1="70" x2="180" y2="70" stroke="#059669" strokeWidth="2" strokeDasharray="4 4" opacity="0.6" />
-          {/* Folded Body & Elongated Lumbar */}
-          <path 
-            d="M 140 68 C 145 50, 130 38, 105 45 C 80 50, 60 66, 40 68" 
-            fill="none" 
-            stroke="#059669" 
-            strokeWidth="3.5" 
-            strokeLinecap="round"
-          />
-          {/* Extended Arms */}
-          <path d="M 60 60 L 30 68" stroke="#047857" strokeWidth="3" strokeLinecap="round" />
-          {/* Resting Head */}
-          <circle cx="50" cy="65" r="6.5" fill="#0d9488" />
-          {/* Lumbar decompression visual rays */}
-          <path d="M 105 35 L 105 24" stroke="#f59e0b" strokeWidth="2" strokeDasharray="2 2" />
-          <path d="M 120 37 L 128 28" stroke="#f59e0b" strokeWidth="2" strokeDasharray="2 2" />
-          <path d="M 90 37 L 82 28" stroke="#f59e0b" strokeWidth="2" strokeDasharray="2 2" />
-        </svg>
-      )}
-
-      {type === 'bridge' && (
-        <svg viewBox="0 0 200 80" className="w-full h-full text-emerald-600 drop-shadow-xs">
-          <line x1="20" y1="70" x2="180" y2="70" stroke="#059669" strokeWidth="2" strokeDasharray="4 4" opacity="0.6" />
-          {/* Feet on floor */}
-          <circle cx="140" cy="68" r="3.5" fill="#047857" />
-          {/* Shoulders on floor */}
-          <circle cx="50" cy="68" r="3.5" fill="#047857" />
-          {/* Head */}
-          <circle cx="36" cy="68" r="6.5" fill="#0d9488" />
-          {/* Elevated Pelvis Bridge Curve */}
-          <path 
-            d="M 50 68 L 90 36 L 140 68" 
-            fill="none" 
-            stroke="#059669" 
-            strokeWidth="3.5" 
-            strokeLinecap="round"
-          >
-            <animate 
-              attributeName="d" 
-              dur="3s" 
-              repeatCount="indefinite"
-              values="
-                M 50 68 L 95 32 L 140 68;
-                M 50 68 L 95 56 L 140 68;
-                M 50 68 L 95 32 L 140 68
-              " 
-            />
-          </path>
-          {/* Pelvic contraction highlight */}
-          <circle cx="95" cy="34" r="3.5" fill="#f59e0b">
-            <animate attributeName="cy" dur="3s" repeatCount="indefinite" values="32; 56; 32" />
-          </circle>
-        </svg>
-      )}
-
-      {type === 'cobra' && (
-        <svg viewBox="0 0 200 80" className="w-full h-full text-emerald-600 drop-shadow-xs">
-          <line x1="20" y1="70" x2="180" y2="70" stroke="#059669" strokeWidth="2" strokeDasharray="4 4" opacity="0.6" />
-          {/* Lower legs & hips resting on floor */}
-          <path d="M 160 68 L 105 68" stroke="#047857" strokeWidth="3" strokeLinecap="round" />
-          {/* Upper torso lifted by back muscles */}
-          <path 
-            d="M 105 68 C 90 68, 75 56, 60 38" 
-            fill="none" 
-            stroke="#059669" 
-            strokeWidth="3.5" 
-            strokeLinecap="round"
-          >
-            <animate 
-              attributeName="d" 
-              dur="4s" 
-              repeatCount="indefinite"
-              values="
-                M 105 68 C 90 68, 75 56, 60 38;
-                M 105 68 C 90 68, 75 62, 60 56;
-                M 105 68 C 90 68, 75 56, 60 38
-              " 
-            />
-          </path>
-          {/* Head & Neck */}
-          <circle cx="56" cy="30" r="6.5" fill="#0d9488">
-            <animate attributeName="cy" dur="4s" repeatCount="indefinite" values="30; 48; 30" />
-          </circle>
-          {/* Hand placement indicator (no weight) */}
-          <circle cx="75" cy="68" r="3" fill="#f59e0b" />
-        </svg>
-      )}
-
-      {type === 'knee_hug' && (
-        <svg viewBox="0 0 200 80" className="w-full h-full text-emerald-600 drop-shadow-xs">
-          <line x1="20" y1="70" x2="180" y2="70" stroke="#059669" strokeWidth="2" strokeDasharray="4 4" opacity="0.6" />
-          {/* Back resting on floor */}
-          <path d="M 40 68 L 110 68" stroke="#047857" strokeWidth="3" strokeLinecap="round" />
-          <circle cx="32" cy="68" r="6.5" fill="#0d9488" />
-          {/* Knees pulled into chest */}
-          <path 
-            d="M 110 68 C 115 50, 100 36, 80 40 C 70 42, 65 55, 65 68" 
-            fill="none" 
-            stroke="#059669" 
-            strokeWidth="3.5" 
-            strokeLinecap="round"
-          />
-          {/* Hands holding knees */}
-          <circle cx="82" cy="42" r="3.5" fill="#f59e0b" />
-        </svg>
-      )}
-
-      {type === 'savasana' && (
-        <svg viewBox="0 0 200 80" className="w-full h-full text-emerald-600 drop-shadow-xs">
-          <line x1="20" y1="70" x2="180" y2="70" stroke="#059669" strokeWidth="2" strokeDasharray="4 4" opacity="0.6" />
-          {/* Complete Relaxed Supine Body */}
-          <path d="M 45 68 L 160 68" stroke="#059669" strokeWidth="3.5" strokeLinecap="round" />
-          <circle cx="35" cy="68" r="6.5" fill="#0d9488" />
-          {/* Gentle Breathing Aura Pulse Ring */}
-          <circle cx="95" cy="55" r="16" fill="none" stroke="#10b981" strokeWidth="1.5" opacity="0.7">
-            <animate attributeName="r" dur="5s" repeatCount="indefinite" values="10; 22; 10" />
-            <animate attributeName="opacity" dur="5s" repeatCount="indefinite" values="0.8; 0.2; 0.8" />
-          </circle>
-          <circle cx="95" cy="55" r="3.5" fill="#f59e0b" />
-        </svg>
-      )}
-
-      {type === 'default' && (
-        <div className="flex items-center gap-3 text-emerald-800">
-          <Activity className="w-8 h-8 text-emerald-600 animate-pulse" />
-          <div className="text-left">
-            <span className="text-xs font-bold block text-emerald-950">{isEn ? "Clinical Alignment" : "Định tuyến trị liệu"}</span>
-            <span className="text-[10px] text-emerald-700/80">{isEn ? "Perform steadily with awareness" : "Thực hiện chậm rãi theo hơi thở"}</span>
-          </div>
-        </div>
-      )}
-    </div>
+    <HumanPoseIllustration
+      type={type}
+      isTimerRunning={isTimerRunning}
+    />
   );
 }
