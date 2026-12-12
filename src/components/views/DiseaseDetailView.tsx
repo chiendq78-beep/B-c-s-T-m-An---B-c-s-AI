@@ -81,13 +81,8 @@ export default function DiseaseDetailView({ disease, onBack, onHerbClick, onExer
     };
   }, [disease?.id]);
 
-  // Hỗ trợ phím ESC và cử chỉ back trên mobile/tablet
+  // Back press fallback (Tier 1 handled by DiseaseView registerModal)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onBack();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-
     const handleBackGesture = (e: Event) => {
       e.preventDefault();
       onBack();
@@ -95,7 +90,6 @@ export default function DiseaseDetailView({ disease, onBack, onHerbClick, onExer
     window.addEventListener('app-back-press', handleBackGesture);
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('app-back-press', handleBackGesture);
     };
   }, [onBack]);

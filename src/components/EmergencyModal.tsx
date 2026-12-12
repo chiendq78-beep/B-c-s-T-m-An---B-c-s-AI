@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   PhoneCall, 
   AlertTriangle, 
@@ -170,21 +170,21 @@ export default function EmergencyModal({ isOpen, onClose }: EmergencyModalProps)
     }
   };
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('emergency-modal', onClose, {
+    const unregister = registerModal('emergency-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
       modalName: 'Cấp cứu & Hỗ trợ y tế khẩn cấp'
     });
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

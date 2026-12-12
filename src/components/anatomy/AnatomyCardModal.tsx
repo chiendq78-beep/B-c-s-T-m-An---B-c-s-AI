@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, 
   MapPin, 
@@ -43,30 +43,30 @@ export default function AnatomyCardModal({
   const isEn = language === 'en';
   const [activeTab, setActiveTab] = useState<'standard' | 'faq'>('standard');
 
-  // Register this modal in global modal stack for edge swipe gestures
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!part) return;
-    const unregister = registerModal(`anatomy-card-${part.id}`, onClose, {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const partId = part?.id;
+
+  // Register this modal in global modal stack (Tier 1)
+  useEffect(() => {
+    if (!partId) return;
+    const unregister = registerModal(`anatomy-card-${partId}`, () => onCloseRef.current(), {
       pageTitle: 'Cơ thể',
       modalName: 'Chi tiết giải phẫu'
     });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
-      onClose();
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+      onCloseRef.current();
     };
     window.addEventListener('app-back-press', handleBackPress);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
       window.removeEventListener('app-back-press', handleBackPress);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [part, onClose]);
+  }, [partId]);
 
   if (!part) return null;
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, Bell, Droplets, Pill, Activity, Check, Trash2, Settings, AlertTriangle, Plus
@@ -57,23 +57,28 @@ export default function NotificationCenterModal({
     };
   }, [isOpen]);
 
-  // Back gesture listener
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Back gesture listener (Tier 1)
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('notification-center-modal', onClose, {
+    const unregister = registerModal('notification-center-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
       modalName: 'Trung tâm thông báo'
     });
     const handleBack = (e: Event) => {
       e.preventDefault();
-      onClose();
+      onCloseRef.current();
     };
     window.addEventListener('app-back-press', handleBack);
     return () => {
       unregister();
       window.removeEventListener('app-back-press', handleBack);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const showFeedback = (msg: string) => {
     setActionFeedback(msg);
@@ -88,6 +93,23 @@ export default function NotificationCenterModal({
 
   const [itemToDelete, setItemToDelete] = useState<AppNotificationItem | null>(null);
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
+
+  const itemToDeleteId = itemToDelete?.id;
+  useEffect(() => {
+    if (!itemToDeleteId) return;
+    return registerModal('notif-delete-confirm-modal', () => setItemToDelete(null), {
+      pageTitle: 'Tổng quan',
+      modalName: 'Xóa thông báo'
+    });
+  }, [itemToDeleteId]);
+
+  useEffect(() => {
+    if (!showClearAllConfirm) return;
+    return registerModal('notif-clear-all-confirm-modal', () => setShowClearAllConfirm(false), {
+      pageTitle: 'Tổng quan',
+      modalName: 'Xóa tất cả thông báo'
+    });
+  }, [showClearAllConfirm]);
 
   const handleConfirmDeleteItem = () => {
     if (!itemToDelete) return;

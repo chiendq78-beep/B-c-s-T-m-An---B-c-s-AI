@@ -29,28 +29,28 @@ export default function JournalEntryModal({ isOpen, onClose, onSuccess }: Journa
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Register modal in global stack for edge swipe gestures on mobile/tablet
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Register modal in global stack (Tier 1)
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('journal-entry-modal', onClose, {
+    const unregister = registerModal('journal-entry-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
       modalName: 'Nhật ký sức khỏe'
     });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
-      onClose();
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      onCloseRef.current();
     };
     window.addEventListener('app-back-press', handleBackPress);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
       window.removeEventListener('app-back-press', handleBackPress);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Journal form state
   const [mood, setMood] = useState<string>('Vui vẻ');

@@ -153,13 +153,16 @@ export default function DiseaseView({ setActiveView }: { setActiveView: (view: a
     setSelectedDisease(null);
   }, []);
 
+  const selectedDiseaseId = selectedDisease?.id;
+  const selectedDiseaseTitle = selectedDisease?.name_vi;
+
   // Register disease detail modal with modalManager (Tầng 1)
   useEffect(() => {
-    if (!selectedDisease) return;
+    if (!selectedDiseaseId) return;
 
     const unregister = registerModal('disease-detail-modal', handleCloseDiseaseDetail, {
       pageTitle: 'Bệnh lý',
-      modalName: selectedDisease.name_vi || 'Chi tiết bệnh lý'
+      modalName: selectedDiseaseTitle || 'Chi tiết bệnh lý'
     });
 
     const handleBack = (e: Event) => {
@@ -172,7 +175,7 @@ export default function DiseaseView({ setActiveView }: { setActiveView: (view: a
       window.removeEventListener('app-back-press', handleBack);
       unregister();
     };
-  }, [selectedDisease, handleCloseDiseaseDetail]);
+  }, [selectedDiseaseId, selectedDiseaseTitle, handleCloseDiseaseDetail]);
 
   // Listen for root menu reset to return to top of root disease catalog
   useEffect(() => {

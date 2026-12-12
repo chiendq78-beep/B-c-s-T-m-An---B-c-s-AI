@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Droplets, Pill, Activity, Bell, X, Check, ExternalLink } from 'lucide-react';
 import { AppNotificationItem, isVitalsOrMetric } from '../services/reminderService';
-import { registerModal } from '../utils/modalManager';
 import { cn } from '../lib/utils';
 
 interface TopNotificationBannerProps {
@@ -43,18 +42,7 @@ export default function TopNotificationBanner({
     };
   }, []);
 
-  // Register active notification banner in modal manager (Tầng 1)
-  useEffect(() => {
-    if (!currentNotification) return;
-    const unregister = registerModal('top-notification-banner', () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      setCurrentNotification(null);
-    }, {
-      pageTitle: 'Thông báo',
-      modalName: 'Thông báo nổi'
-    });
-    return () => unregister();
-  }, [currentNotification]);
+  // Non-blocking toast banner: intentionally NOT registered in modalManager so background alerts never alter browser history
 
   const handleDismiss = (e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -105,7 +93,7 @@ export default function TopNotificationBanner({
   }
 
   return (
-    <div className="fixed top-2 sm:top-3 inset-x-2 sm:inset-x-auto sm:right-4 sm:max-w-md z-[120] pointer-events-none select-none">
+    <div data-non-modal="true" className="fixed top-2 sm:top-3 inset-x-2 sm:inset-x-auto sm:right-4 sm:max-w-md z-[120] pointer-events-none select-none">
       <AnimatePresence>
         <motion.div
           key={currentNotification.id || 'current-top-notification'}

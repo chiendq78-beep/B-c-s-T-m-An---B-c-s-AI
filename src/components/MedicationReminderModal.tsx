@@ -226,35 +226,35 @@ export default function MedicationReminderModal({
     setIsCategoryDropdownOpen(false);
   }, [viewMode, isOpen]);
 
-  // Register modal in global stack for edge swipe gestures on mobile/tablet
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Register main Medication Reminder Modal (Tier 1)
   useEffect(() => {
     if (!isOpen) return;
-    const handleCloseOrBackToList = () => {
-      if (viewMode !== 'list') {
-        setViewMode('list');
-      } else {
-        onClose();
-      }
-    };
-    const unregister = registerModal('medication-reminder-modal', handleCloseOrBackToList, {
+    const unregister = registerModal('medication-reminder-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
-      modalName: 'Thêm lịch nhắc'
+      modalName: 'Lịch nhắc uống thuốc'
     });
-    const handleBackPress = (e: Event) => {
-      e.preventDefault();
-      handleCloseOrBackToList();
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleCloseOrBackToList();
-    };
-    window.addEventListener('app-back-press', handleBackPress);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
-      window.removeEventListener('app-back-press', handleBackPress);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, viewMode, onClose]);
+  }, [isOpen]);
+
+  // Register Add/Edit form sub-view as nested Tier 1 layer so Back returns cleanly to list first
+  const isEditingForm = isOpen && viewMode !== 'list';
+  useEffect(() => {
+    if (!isEditingForm) return;
+    const unregister = registerModal('medication-reminder-form', () => setViewMode('list'), {
+      pageTitle: 'Tổng quan',
+      modalName: 'Biểu mẫu lịch nhắc'
+    });
+    return () => {
+      unregister();
+    };
+  }, [isEditingForm]);
 
   const fetchReminders = async () => {
     setLoadingList(true);

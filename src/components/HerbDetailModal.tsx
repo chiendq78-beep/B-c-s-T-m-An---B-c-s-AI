@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { 
   X, 
   Bookmark, 
@@ -46,23 +46,30 @@ export default function HerbDetailModal({ herb, onClose, onFilterBySymptom }: He
     }
   }, [herb]);
 
-  // Register modal back press
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!herb) return;
-    const unregister = registerModal('herb-detail-modal', onClose, {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const herbId = herb?.id;
+
+  // Register modal back press (Tier 1)
+  useEffect(() => {
+    if (!herbId) return;
+    const unregister = registerModal('herb-detail-modal', () => onCloseRef.current(), {
       pageTitle: 'Dược liệu',
       modalName: 'Chi tiết dược liệu'
     });
     const handleBack = (e: Event) => {
       e.preventDefault();
-      onClose();
+      onCloseRef.current();
     };
     window.addEventListener('app-back-press', handleBack);
     return () => {
       unregister();
       window.removeEventListener('app-back-press', handleBack);
     };
-  }, [herb, onClose]);
+  }, [herbId]);
 
   if (!herb) return null;
 

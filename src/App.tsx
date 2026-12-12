@@ -38,7 +38,7 @@ import TopNotificationBanner from './components/TopNotificationBanner';
 import MedicationReminderModal from './components/MedicationReminderModal';
 import MenuAndSettingsDrawer from './components/MenuAndSettingsDrawer';
 import EdgeGestureHandler from './components/EdgeGestureHandler';
-import { registerModal, popTopModal, markInternalHistoryPop } from './utils/modalManager';
+import { registerModal, popTopModal, setActiveTierView } from './utils/modalManager';
 import { reminderService } from './services/reminderService';
 
 type ViewType = 'home' | 'anatomy' | 'disease' | 'health' | 'herb';
@@ -316,32 +316,8 @@ function AppContent() {
     setHistoryIndex((prev) => prev + 1);
     setActiveView(newView);
 
-    // Synchronize browser history for 3-tier standard ONLY if NOT already popped by browser popstate
-    if (!options?.fromPopState) {
-      try {
-        if (typeof window !== 'undefined' && window.history) {
-          if (newView === 'home') {
-            // Returning to Tầng 3
-            if (window.history.state?.tier === 2) {
-              markInternalHistoryPop();
-              window.history.back();
-            } else if (window.location.hash) {
-              window.history.replaceState({ tier: 3, view: 'home', initialized: true }, '', window.location.pathname);
-            }
-          } else {
-            // Navigating to Tầng 2
-            const targetHash = '#' + newView;
-            const isCurrentlyTier2 = window.history.state?.tier === 2;
-            if (!isCurrentlyTier2 || activeView === 'home') {
-              window.history.pushState({ tier: 2, view: newView, initialized: true }, '', targetHash);
-            } else {
-              // Switching between subviews: replaceState so back goes directly to home!
-              window.history.replaceState({ tier: 2, view: newView, initialized: true }, '', targetHash);
-            }
-          }
-        }
-      } catch {}
-    }
+    // Synchronize browser history cleanly via centralized 3-tier reconciler
+    setActiveTierView(newView, { fromPopState: Boolean(options?.fromPopState) });
 
     // Scroll to top and reset view state on navigation transition
     scrollToTop();
@@ -686,7 +662,7 @@ function AppContent() {
         </div>
       </nav>
 
-      {/* Edge Swipe Gestures Navigation Handler (Mobile & Tablet) */}
+      {/* Unified 3-Tier System Back Handler (S-Timetable Model) */}
       <EdgeGestureHandler
         onBack={handleBack}
         onForward={handleForward}

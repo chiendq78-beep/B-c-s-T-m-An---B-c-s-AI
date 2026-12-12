@@ -260,12 +260,19 @@ export default function ActiveWorkoutModal({
     };
   }, []);
 
-  // Register edge swipe & Escape listener
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!exercise) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const exerciseId = exercise?.id;
+
+  // Register Tier 1 active workout modal & Escape listener (stable deps prevent history churn)
+  useEffect(() => {
+    if (!exerciseId) return;
     const handleCloseModal = () => {
       setIsTimerRunning(false);
-      onClose();
+      onCloseRef.current();
     };
     const unregister = registerModal('active-workout-flow-modal', handleCloseModal, {
       pageTitle: 'Luyện tập',
@@ -275,17 +282,21 @@ export default function ActiveWorkoutModal({
       e.preventDefault();
       handleCloseModal();
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleCloseModal();
-    };
     window.addEventListener('app-back-press', handleBack);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
       window.removeEventListener('app-back-press', handleBack);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [exercise, onClose]);
+  }, [exerciseId]);
+
+  // Register nested Music Picker modal (Tier 1 stacked above ActiveWorkoutModal)
+  useEffect(() => {
+    if (!isMusicModalOpen) return;
+    return registerModal('workout-music-picker-modal', () => setIsMusicModalOpen(false), {
+      pageTitle: 'Luyện tập',
+      modalName: 'Chọn nhạc trị liệu'
+    });
+  }, [isMusicModalOpen]);
 
   // Reset or setup step timer when step changes
   useEffect(() => {
@@ -863,7 +874,7 @@ export default function ActiveWorkoutModal({
       {/* Soundscape & Music Picker Modal */}
       <AnimatePresence>
         {isMusicModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+          <div data-modal="true" role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
             <motion.div
               initial={{ scale: 0.95, opacity: 0, y: 15 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}

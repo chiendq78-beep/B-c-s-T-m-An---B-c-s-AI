@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trash2, X, Clock, Loader2 } from 'lucide-react';
 import { HealthReminder, getReminderCategoryInfo, REMINDER_CATEGORIES } from './MedicationReminderModal';
@@ -25,24 +25,26 @@ export default function ConfirmDeleteReminderModal({
   const catInfo = reminder ? getReminderCategoryInfo(reminder) : REMINDER_CATEGORIES[0];
   const IconComponent = catInfo.icon;
 
-  // Support ESC key & edge swipe to cancel/close
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!isOpen || !reminder || isDeleting) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
-    const unregister = registerModal('confirm-delete-reminder-modal', onClose, {
+  const reminderId = reminder?.id;
+
+  // Register confirm delete modal in global stack (Tier 1)
+  useEffect(() => {
+    if (!isOpen || !reminderId) return;
+
+    const unregister = registerModal('confirm-delete-reminder-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
       modalName: 'Xác nhận xóa nhắc nhở'
     });
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
 
     return () => {
       unregister();
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, reminder, isDeleting, onClose]);
+  }, [isOpen, reminderId]);
 
   return (
     <AnimatePresence>

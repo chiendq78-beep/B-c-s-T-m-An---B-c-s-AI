@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Activity, Thermometer, Droplets, Heart, Save, Bell, Clock, Scale } from 'lucide-react';
 import { db } from '../lib/firebase';
@@ -32,28 +32,28 @@ export default function VitalsEntryModal({ isOpen, onClose, onSuccess }: VitalsE
   const [savingReminder, setSavingReminder] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Register modal in global stack for edge swipe gestures on mobile/tablet
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Register modal in global stack (Tier 1)
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('vitals-entry-modal', onClose, {
+    const unregister = registerModal('vitals-entry-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
       modalName: 'Ghi sinh liệu'
     });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
-      onClose();
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      onCloseRef.current();
     };
     window.addEventListener('app-back-press', handleBackPress);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
       window.removeEventListener('app-back-press', handleBackPress);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!user || !isOpen) return;

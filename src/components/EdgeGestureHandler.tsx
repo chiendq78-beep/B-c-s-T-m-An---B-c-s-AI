@@ -4,7 +4,10 @@ import {
   hasAnyOpenModal,
   getModalStackCount,
   consumeInternalHistoryPop,
-  markInternalHistoryPop
+  init3TierHistory,
+  getKnownHistoryDepth,
+  syncKnownHistoryDepthFromState,
+  scheduleHistorySync
 } from '../utils/modalManager';
 import { exitApplication } from '../utils/appExit';
 
@@ -23,16 +26,16 @@ interface EdgeGestureHandlerProps {
 }
 
 /**
- * Native System Back Navigation Handler (chỉ dùng cử chỉ/nút Back mặc định của điện thoại qua History API)
+ * Unified 3-Tier System Back Handler (S-Timetable Model).
+ * Does NOT register any in-app touch/swipe listeners on mobile/tablet screens —
+ * relies exclusively on the device OS system Back gesture / Back button (popstate) and Escape key.
  *
- * - TẦNG 1 (Ưu tiên cao nhất): Khi đang mở thẻ/form chi tiết, modal, drawer hay popup
- *   -> Cử chỉ Back của điện thoại (popstate) sẽ đóng thẻ/form đó và quay về trang gốc.
- *
- * - TẦNG 2: Khi không có thẻ nào mở và đang ở trang con (Cơ thể, Bệnh lý, Dược liệu, Luyện tập)
- *   -> Cử chỉ Back của điện thoại (popstate) sẽ quay về Menu gốc Tổng quan (Home).
- *
- * - TẦNG 3: Khi đang ở Menu gốc Tổng quan (Home) và không có thẻ mở
- *   -> Không giữ history giả, để hệ điều hành điện thoại trực tiếp xử lý đóng/thoát ứng dụng.
+ * - TẦNG 1 (Ưu tiên cao nhất): Đang mở thẻ/form chi tiết, modal, drawer, popup
+ *   -> Đóng lớp trên cùng và quay lại lớp ngay bên dưới.
+ * - TẦNG 2: Không có lớp phủ nào mở và đang ở trang chức năng (Cơ thể, Bệnh lý, Dược liệu, Luyện tập)
+ *   -> Quay thẳng về Trang chủ Tổng quan (Tầng 3).
+ * - TẦNG 3: Đang ở Trang chủ Tổng quan (Home) và không có lớp phủ mở
+ *   -> Trả quyền thoát ứng dụng về hệ điều hành điện thoại.
  */
 export default function EdgeGestureHandler({
   onBack,
@@ -46,7 +49,7 @@ export default function EdgeGestureHandler({
     hasActiveModalOrDrawer,
     closeActiveModalOrDrawer,
     onBack,
-    navigateToView,
+    navigateToView
   });
 
   useEffect(() => {
@@ -55,7 +58,7 @@ export default function EdgeGestureHandler({
       hasActiveModalOrDrawer,
       closeActiveModalOrDrawer,
       onBack,
-      navigateToView,
+      navigateToView
     };
   });
 
@@ -65,11 +68,18 @@ export default function EdgeGestureHandler({
     if (hasAnyOpenModal()) return true;
     if (typeof document !== 'undefined') {
       if (document.body.getAttribute('data-has-modal') === 'true') return true;
-      if (document.querySelector('[data-modal="true"], [role="dialog"], [aria-modal="true"]')) return true;
+      if (
+        document.querySelector(
+          '[data-modal="true"]:not([data-non-modal="true"]), [role="dialog"]:not([data-non-modal="true"]), [aria-modal="true"]:not([data-non-modal="true"])'
+        )
+      ) {
+        return true;
+      }
 
       const fixedOverlays = document.querySelectorAll('.fixed.inset-0');
       for (let i = 0; i < fixedOverlays.length; i++) {
         const el = fixedOverlays[i] as HTMLElement;
+        if (el.getAttribute('data-non-modal') === 'true') continue;
         if (el.classList.contains('pointer-events-none')) continue;
         const style = window.getComputedStyle(el);
         if (
@@ -90,68 +100,66 @@ export default function EdgeGestureHandler({
 
   const lastActionTimestampRef = useRef<number>(0);
 
-  const executeUnifiedBackAction = useCallback((source: 'popstate' | 'escape_key'): boolean => {
-    const now = Date.now();
-    if (now - lastActionTimestampRef.current < 200) {
-      return true;
-    }
-    lastActionTimestampRef.current = now;
-
-    const s = latestStateRef.current;
-    const isFromPopState = source === 'popstate';
-    const hasModal = checkIsAnyModalActive();
-
-    // TẦNG 1: Đóng thẻ / form / modal / drawer đang mở
-    if (hasModal) {
-      const popped = popTopModal(isFromPopState);
-      if (popped) {
+  const executeUnifiedBackAction = useCallback(
+    (source: 'popstate' | 'escape_key'): boolean => {
+      const now = Date.now();
+      if (now - lastActionTimestampRef.current < 160) {
         return true;
       }
+      lastActionTimestampRef.current = now;
 
-      if (s.hasActiveModalOrDrawer) {
-        s.closeActiveModalOrDrawer();
-        if (!isFromPopState && typeof window !== 'undefined' && window.location.hash.startsWith('#modal-')) {
-          try {
-            markInternalHistoryPop();
-            window.history.back();
-          } catch {}
-        }
-        return true;
-      }
+      const s = latestStateRef.current;
+      const isFromPopState = source === 'popstate';
+      const hasModal = checkIsAnyModalActive();
 
-      if (s.onBack) {
-        const handled = s.onBack();
-        if (handled) return true;
-      }
-
-      window.dispatchEvent(new CustomEvent('app-back-press', { cancelable: true }));
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-      if (typeof document !== 'undefined') {
-        const closeBtn = document.querySelector(
-          '[data-modal="true"] button[aria-label*="Đóng"], [data-modal="true"] button[aria-label*="Close"], [role="dialog"] button[aria-label*="Đóng"], [role="dialog"] button[aria-label*="Close"], .fixed.inset-0 button[aria-label*="Đóng"], .fixed.inset-0 button[aria-label*="Close"]'
-        ) as HTMLButtonElement | null;
-        if (closeBtn) {
-          closeBtn.click();
+      // TẦNG 1: Đóng lớp trên cùng đang mở (modal / drawer / form / thẻ chi tiết)
+      if (hasModal) {
+        const popped = popTopModal(isFromPopState);
+        if (popped) {
           return true;
         }
+
+        if (s.hasActiveModalOrDrawer) {
+          s.closeActiveModalOrDrawer();
+          scheduleHistorySync();
+          return true;
+        }
+
+        if (s.onBack) {
+          const handled = s.onBack();
+          if (handled) return true;
+        }
+
+        window.dispatchEvent(new CustomEvent('app-back-press', { cancelable: true }));
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+        if (typeof document !== 'undefined') {
+          const closeBtn = document.querySelector(
+            '[data-modal="true"] button[aria-label*="Đóng"], [data-modal="true"] button[aria-label*="Close"], [role="dialog"] button[aria-label*="Đóng"], [role="dialog"] button[aria-label*="Close"]'
+          ) as HTMLButtonElement | null;
+          if (closeBtn) {
+            closeBtn.click();
+            return true;
+          }
+        }
+
+        return true;
       }
 
-      return true;
-    }
+      // TẦNG 2: Không có lớp phủ mở và đang ở trang con -> quay thẳng về Tổng quan (Tầng 3)
+      if (s.activeView && s.activeView !== 'home') {
+        s.navigateToView('home', { fromPopState: isFromPopState });
+        return true;
+      }
 
-    // TẦNG 2: Không có thẻ mở và đang ở trang con -> quay về Tổng quan
-    if (s.activeView && s.activeView !== 'home') {
-      s.navigateToView('home', { fromPopState: isFromPopState });
-      return true;
-    }
-
-    // TẦNG 3: Đang ở trang gốc Tổng quan -> để hệ thống điện thoại tự đóng/thoát
-    if (isFromPopState) {
-      exitApplication();
-    }
-    return false;
-  }, [checkIsAnyModalActive]);
+      // TẦNG 3: Đang ở Tổng quan -> trả về hệ thống để thoát ứng dụng
+      if (isFromPopState) {
+        exitApplication();
+      }
+      return false;
+    },
+    [checkIsAnyModalActive]
+  );
 
   const executeUnifiedBackActionRef = useRef(executeUnifiedBackAction);
   useEffect(() => {
@@ -159,27 +167,22 @@ export default function EdgeGestureHandler({
   }, [executeUnifiedBackAction]);
 
   useEffect(() => {
-    // Khởi tạo trạng thái history gốc cho Tầng 3 (Tổng quan)
-    try {
-      if (typeof window !== 'undefined' && window.history) {
-        const hash = window.location.hash;
-        const isSubView = hash && hash !== '#' && hash !== '#overview' && hash !== '#home';
+    init3TierHistory();
 
-        if (!window.history.state || !window.history.state.initialized) {
-          if (isSubView) {
-            window.history.replaceState({ tier: 3, view: 'home', initialized: true }, '', window.location.pathname);
-            window.history.pushState({ tier: 2, view: latestStateRef.current.activeView, initialized: true }, '', window.location.href);
-          } else {
-            window.history.replaceState({ tier: 3, view: 'home', initialized: true }, '', window.location.href);
-          }
-        }
-      }
-    } catch {}
+    const handlePopState = (event: PopStateEvent) => {
+      const prevDepth = getKnownHistoryDepth();
+      const newDepth = syncKnownHistoryDepthFromState(event.state);
 
-    const handlePopState = () => {
       if (consumeInternalHistoryPop()) {
         return;
       }
+
+      // Ignore Forward browser button moves; keep history reconciled with React UI
+      if (newDepth > prevDepth) {
+        scheduleHistorySync();
+        return;
+      }
+
       executeUnifiedBackActionRef.current('popstate');
     };
 

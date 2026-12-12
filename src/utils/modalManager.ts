@@ -7,79 +7,233 @@ export interface ModalEntry {
   modalName?: string;
 }
 
-// Global modal stack to track all active cards, drawers, popups, and sub-views (Tầng 1)
+interface Tier3HistoryState {
+  __sTier3: true;
+  tier: 1 | 2 | 3;
+  depth: number;
+  view: string;
+  modalId?: string;
+  timestamp: number;
+}
+
+// Global Tier 1 modal stack (overlays, drawers, detail cards, popups, fullscreen viewers)
 const activeModalStack: ModalEntry[] = [];
 
-// Counter of pushed modal history entries to guarantee 1:1 balance without double pops
-let modalHistoryCount = 0;
+// Current root/sub-page view (Tier 3 = 'home', Tier 2 = 'anatomy' | 'disease' | 'herb' | 'health')
+let currentTierView = 'home';
 
-// Counter of pending internal history.back() calls so rapid transitions don't leak popstate events
-let internalHistoryPopCount = 0;
+// Synchronized browser history depth mirror
+let knownHistoryDepth = 0;
+let historyInitialized = false;
+let syncScheduled = false;
+
+// Internal pop suppression with safety auto-expiry so failed/skipped pops never swallow real user Back gestures
+let internalPopPending = false;
+let internalPopTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearInternalPopFlag = () => {
+  internalPopPending = false;
+  if (internalPopTimer) {
+    clearTimeout(internalPopTimer);
+    internalPopTimer = null;
+  }
+};
 
 export const markInternalHistoryPop = (): void => {
-  internalHistoryPopCount++;
+  internalPopPending = true;
+  if (internalPopTimer) {
+    clearTimeout(internalPopTimer);
+  }
+  internalPopTimer = setTimeout(() => {
+    internalPopPending = false;
+    internalPopTimer = null;
+  }, 450);
 };
 
 export const consumeInternalHistoryPop = (): boolean => {
-  if (internalHistoryPopCount > 0) {
-    internalHistoryPopCount--;
+  if (internalPopPending) {
+    clearInternalPopFlag();
     return true;
   }
   return false;
 };
 
+export const getKnownHistoryDepth = (): number => knownHistoryDepth;
+
+export const syncKnownHistoryDepthFromState = (state: any): number => {
+  const depth =
+    state && state.__sTier3 && typeof state.depth === 'number'
+      ? Math.max(0, state.depth)
+      : 0;
+  knownHistoryDepth = depth;
+  return depth;
+};
+
+const getDesiredDepth = (): number => {
+  const baseDepth = currentTierView !== 'home' ? 1 : 0;
+  return baseDepth + activeModalStack.length;
+};
+
+const buildStateForLevel = (levelDepth: number): Tier3HistoryState => {
+  const isSubView = currentTierView !== 'home';
+  const baseDepth = isSubView ? 1 : 0;
+
+  if (levelDepth === 0) {
+    return {
+      __sTier3: true,
+      tier: 3,
+      depth: 0,
+      view: 'home',
+      timestamp: Date.now()
+    };
+  }
+
+  if (isSubView && levelDepth === 1) {
+    return {
+      __sTier3: true,
+      tier: 2,
+      depth: 1,
+      view: currentTierView,
+      timestamp: Date.now()
+    };
+  }
+
+  const modalIndex = levelDepth - baseDepth - 1;
+  const modal = activeModalStack[modalIndex] || activeModalStack[activeModalStack.length - 1];
+  return {
+    __sTier3: true,
+    tier: 1,
+    depth: levelDepth,
+    view: currentTierView,
+    modalId: modal?.id,
+    timestamp: Date.now()
+  };
+};
+
+const buildUrlForState = (state: Tier3HistoryState): string => {
+  if (typeof window === 'undefined') return '';
+  const base = window.location.pathname + window.location.search;
+  if (state.tier === 3) {
+    return base;
+  }
+  if (state.tier === 2) {
+    return `${base}#${state.view}`;
+  }
+  return `${base}#modal-${encodeURIComponent(state.modalId || 'layer')}`;
+};
+
+const performHistoryReconcile = (): void => {
+  syncScheduled = false;
+  if (typeof window === 'undefined' || !window.history) return;
+
+  if (!historyInitialized) {
+    init3TierHistory();
+  }
+
+  const desiredDepth = getDesiredDepth();
+
+  try {
+    if (desiredDepth > knownHistoryDepth) {
+      // Push intermediate layers cleanly if multiple layers opened in the same commit
+      for (let d = knownHistoryDepth + 1; d <= desiredDepth; d++) {
+        const nextState = buildStateForLevel(d);
+        const nextUrl = buildUrlForState(nextState);
+        window.history.pushState(nextState, '', nextUrl);
+      }
+      knownHistoryDepth = desiredDepth;
+    } else if (desiredDepth < knownHistoryDepth) {
+      // Closed via UI button / bottom nav -> unwind browser history cleanly in one jump
+      const delta = desiredDepth - knownHistoryDepth;
+      knownHistoryDepth = desiredDepth;
+      markInternalHistoryPop();
+      window.history.go(delta);
+    } else {
+      // Same depth (e.g., switching Tier 2 views or swapping modals in same commit)
+      const topState = buildStateForLevel(desiredDepth);
+      const topUrl = buildUrlForState(topState);
+      window.history.replaceState(topState, '', topUrl);
+    }
+  } catch (err) {
+    console.error('3-tier history sync error:', err);
+  }
+};
+
+export const scheduleHistorySync = (): void => {
+  if (syncScheduled || typeof window === 'undefined') return;
+  syncScheduled = true;
+  queueMicrotask(performHistoryReconcile);
+};
+
+export const init3TierHistory = (): void => {
+  if (typeof window === 'undefined' || !window.history) return;
+  historyInitialized = true;
+  try {
+    const desiredDepth = getDesiredDepth();
+    const state = buildStateForLevel(desiredDepth);
+    const url = buildUrlForState(state);
+    window.history.replaceState(state, '', url);
+    knownHistoryDepth = desiredDepth;
+  } catch (err) {
+    console.error('Init 3-tier history error:', err);
+  }
+};
+
+export const setActiveTierView = (view: string, options?: { fromPopState?: boolean }): void => {
+  currentTierView = view || 'home';
+  if (options?.fromPopState) {
+    // popstate already stepped history; just ensure the landed entry metadata matches
+    scheduleHistorySync();
+    return;
+  }
+  scheduleHistorySync();
+};
+
+const notifyStackChange = () => {
+  if (typeof window === 'undefined') return;
+  if (typeof document !== 'undefined') {
+    if (activeModalStack.length > 0) {
+      document.body.setAttribute('data-has-modal', 'true');
+    } else {
+      document.body.removeAttribute('data-has-modal');
+    }
+  }
+  window.dispatchEvent(
+    new CustomEvent('modal-stack-change', {
+      detail: {
+        count: activeModalStack.length,
+        topModal: activeModalStack.length > 0 ? activeModalStack[activeModalStack.length - 1] : null
+      }
+    })
+  );
+};
+
 /**
- * Register an active modal/form/card in the global stack.
- * If already registered (e.g. re-renders of parent or child), only update handler, DO NOT re-push history!
+ * Register an active Tier 1 modal/drawer/card/popup in the global stack.
+ * History synchronization runs once after React commits so rapid swaps never race.
  */
 export const registerModal = (
-  id: string, 
-  close: CloseHandler, 
+  id: string,
+  close: CloseHandler,
   options?: { pageTitle?: string; modalName?: string }
 ): (() => void) => {
-  const existingIndex = activeModalStack.findIndex(item => item.id === id);
-  
+  const existingIndex = activeModalStack.findIndex((item) => item.id === id);
+
   if (existingIndex !== -1) {
-    // Already in stack (component re-render): update callback without re-pushing history!
     activeModalStack[existingIndex].close = close;
     if (options?.pageTitle) activeModalStack[existingIndex].pageTitle = options.pageTitle;
     if (options?.modalName) activeModalStack[existingIndex].modalName = options.modalName;
     return () => unregisterModal(id);
   }
 
-  // New modal opening: add to stack
-  activeModalStack.push({ 
-    id, 
+  activeModalStack.push({
+    id,
     close,
     pageTitle: options?.pageTitle,
     modalName: options?.modalName
   });
 
-  if (typeof document !== 'undefined') {
-    document.body.setAttribute('data-has-modal', 'true');
-  }
-  
-  // Synchronize browser history (Tầng 1) so native edge swipe or Back button pops modal without closing app
-  try {
-    if (typeof window !== 'undefined' && window.history && window.history.pushState) {
-      modalHistoryCount++;
-      const modalHash = '#modal-' + encodeURIComponent(id);
-      window.history.pushState(
-        { tier: 1, modalId: id, modalName: options?.modalName, timestamp: Date.now() }, 
-        '', 
-        modalHash
-      );
-    }
-  } catch (err) {
-    console.error('History push error:', err);
-  }
-
-  window.dispatchEvent(new CustomEvent('modal-stack-change', { 
-    detail: { 
-      count: activeModalStack.length,
-      topModal: activeModalStack[activeModalStack.length - 1]
-    } 
-  }));
+  notifyStackChange();
+  scheduleHistorySync();
 
   return () => {
     unregisterModal(id);
@@ -87,111 +241,30 @@ export const registerModal = (
 };
 
 /**
- * Unregister modal when it unmounts or is closed via UI button (e.g. 'X' button)
+ * Unregister modal when closed via UI button or component unmount.
  */
 export const unregisterModal = (id: string): void => {
-  const index = activeModalStack.findIndex(item => item.id === id);
+  const index = activeModalStack.findIndex((item) => item.id === id);
   if (index !== -1) {
-    const wasTop = index === activeModalStack.length - 1;
     activeModalStack.splice(index, 1);
-    
-    // Only unwind browser history when either:
-    // - the stack is now empty (unwind all accumulated modal entries in one jump), OR
-    // - this was the topmost modal and its hash is currently active (step back 1)
-    if (modalHistoryCount > 0) {
-      try {
-        const expectedHash = '#modal-' + encodeURIComponent(id);
-        const currentHash = typeof window !== 'undefined' ? window.location.hash : '';
-
-        if (activeModalStack.length === 0 && currentHash.startsWith('#modal-')) {
-          const steps = modalHistoryCount;
-          modalHistoryCount = 0;
-          markInternalHistoryPop();
-          if (steps > 1) {
-            window.history.go(-steps);
-          } else {
-            window.history.back();
-          }
-        } else if (wasTop && currentHash === expectedHash) {
-          modalHistoryCount--;
-          markInternalHistoryPop();
-          window.history.back();
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-  }
-
-  if (activeModalStack.length === 0 && typeof document !== 'undefined') {
-    document.body.removeAttribute('data-has-modal');
-  }
-
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('modal-stack-change', { 
-      detail: { 
-        count: activeModalStack.length,
-        topModal: activeModalStack.length > 0 ? activeModalStack[activeModalStack.length - 1] : null
-      } 
-    }));
+    notifyStackChange();
+    scheduleHistorySync();
   }
 };
 
 /**
- * Pops and closes the top active modal.
- * @param fromPopState Set to true if triggered by native browser popstate (to avoid double history.back())
+ * Pops and closes the top active Tier 1 modal.
  */
 export const popTopModal = (fromPopState = false): ModalEntry | null => {
   if (activeModalStack.length > 0) {
     const top = activeModalStack.pop()!;
-    
-    if (activeModalStack.length === 0 && typeof document !== 'undefined') {
-      document.body.removeAttribute('data-has-modal');
-    }
+    notifyStackChange();
 
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('modal-stack-change', { 
-        detail: { 
-          count: activeModalStack.length,
-          topModal: activeModalStack.length > 0 ? activeModalStack[activeModalStack.length - 1] : null
-        } 
-      }));
-    }
-
-    if (!fromPopState && modalHistoryCount > 0) {
-      try {
-        if (typeof window !== 'undefined' && window.history && window.location.hash.startsWith('#modal-')) {
-          if (activeModalStack.length === 0) {
-            const steps = modalHistoryCount;
-            modalHistoryCount = 0;
-            markInternalHistoryPop();
-            if (steps > 1) {
-              window.history.go(-steps);
-            } else {
-              window.history.back();
-            }
-          } else {
-            modalHistoryCount--;
-            markInternalHistoryPop();
-            window.history.back();
-          }
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    } else if (fromPopState && modalHistoryCount > 0) {
-      modalHistoryCount--;
-      // Clean up any orphaned intermediate modal history entries if stack is now empty
-      if (activeModalStack.length === 0 && modalHistoryCount > 0) {
-        const orphanedSteps = modalHistoryCount;
-        modalHistoryCount = 0;
-        try {
-          if (typeof window !== 'undefined' && window.history && window.location.hash.startsWith('#modal-')) {
-            markInternalHistoryPop();
-            window.history.go(-orphanedSteps);
-          }
-        } catch {}
-      }
+    if (!fromPopState) {
+      scheduleHistorySync();
+    } else {
+      // Wait for React unmount/state updates, then ensure URL matches remaining depth without extra go()
+      scheduleHistorySync();
     }
 
     if (top && typeof top.close === 'function') {
@@ -204,10 +277,10 @@ export const popTopModal = (fromPopState = false): ModalEntry | null => {
     return top;
   }
 
-  // Fallback: If stack is empty but a modal/dialog overlay exists in the DOM
+  // Fallback for any unregistered dialog overlay in DOM
   if (typeof document !== 'undefined') {
     const domModal = document.querySelector(
-      '[data-modal="true"], [role="dialog"], [aria-modal="true"], .fixed.inset-0:not([class*="pointer-events-none"]):not([class*="z-\\[9999999\\]"]):not([class*="z-\\[99999\\]"])'
+      '[data-modal="true"]:not([data-non-modal="true"]), [role="dialog"]:not([data-non-modal="true"]), [aria-modal="true"]:not([data-non-modal="true"])'
     ) as HTMLElement | null;
 
     if (domModal) {
@@ -244,6 +317,6 @@ export const hasAnyOpenModal = (): boolean => {
   if (activeModalStack.length > 0) return true;
   if (typeof document === 'undefined') return false;
   return !!document.querySelector(
-    '[data-modal="true"], [role="dialog"], [aria-modal="true"], .fixed.inset-0:not([class*="pointer-events-none"]):not([class*="z-\\[9999999\\]"]):not([class*="z-\\[99999\\]"])'
+    '[data-modal="true"]:not([data-non-modal="true"]), [role="dialog"]:not([data-non-modal="true"]), [aria-modal="true"]:not([data-non-modal="true"])'
   );
 };

@@ -305,8 +305,9 @@ export default function HerbView() {
   }, [isFilterPanelOpen]);
 
   // Register AI photo scan modal in modal manager (Tầng 1)
+  const hasAiScanOverlay = Boolean(aiResult || capturedImage);
   useEffect(() => {
-    if (!aiResult && !capturedImage) return;
+    if (!hasAiScanOverlay) return;
     return registerModal('herb-ai-result', () => {
       setAiResult(null);
       setCapturedImage(null);
@@ -314,7 +315,7 @@ export default function HerbView() {
       pageTitle: 'Dược liệu',
       modalName: 'Nhận diện thảo dược AI'
     });
-  }, [aiResult, capturedImage]);
+  }, [hasAiScanOverlay]);
 
   const toggleBookmark = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import {
   Mail,
@@ -90,28 +90,30 @@ export default function AuthForm({ onClose, onSuccess }: AuthFormProps) {
     }
   }, [user, successMsg, onSuccess, onClose]);
 
-  // Close on Escape or Android Back Gesture
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    if (!onClose) return;
-    const unregister = registerModal('auth-page-modal', onClose, {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const hasOnClose = Boolean(onClose);
+
+  // Close on Android/iOS Back Gesture (Tier 1)
+  useEffect(() => {
+    if (!hasOnClose) return;
+    const unregister = registerModal('auth-page-modal', () => onCloseRef.current?.(), {
       pageTitle: 'Tổng quan',
       modalName: 'Đăng nhập tài khoản'
     });
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
     const handleBackPress = (e: Event) => {
       e.preventDefault();
-      onClose();
+      onCloseRef.current?.();
     };
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('app-back-press', handleBackPress);
     return () => {
       unregister();
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('app-back-press', handleBackPress);
     };
-  }, [onClose]);
+  }, [hasOnClose]);
 
   // Google Popup Sign-In
   const handleGooglePopupSignIn = async () => {

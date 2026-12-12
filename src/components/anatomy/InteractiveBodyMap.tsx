@@ -39,7 +39,7 @@ export default function InteractiveBodyMap({
   const [depthMode, setDepthMode] = useState<'composite' | 'xray' | 'thermal'>('composite');
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
-  // Close fullscreen on Escape key press or back navigation (Tầng 1)
+  // Close fullscreen on Back navigation (Tầng 1)
   useEffect(() => {
     if (!isFullscreen) return;
 
@@ -48,22 +48,14 @@ export default function InteractiveBodyMap({
       modalName: 'Mô hình toàn màn hình'
     });
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsFullscreen(false);
-      }
-    };
-
     const handleBackPress = (e: Event) => {
       e.preventDefault();
       setIsFullscreen(false);
     };
 
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('app-back-press', handleBackPress);
     return () => {
       unregister();
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('app-back-press', handleBackPress);
     };
   }, [isFullscreen]);

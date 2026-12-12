@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   X, Bell, Droplets, Pill, Activity, Check, Plus, Trash2, 
@@ -105,22 +105,22 @@ export default function NotificationSettingsModal({
     return DEFAULT_VITALS_SCHEDULE;
   });
 
-  // Register in modal stack
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Register in modal stack (Tier 1)
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('notification-settings-modal', onClose, {
+    const unregister = registerModal('notification-settings-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
       modalName: 'Cài đặt thông báo & Nhắc nhở'
     });
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   // Check notification permission on mount
   useEffect(() => {

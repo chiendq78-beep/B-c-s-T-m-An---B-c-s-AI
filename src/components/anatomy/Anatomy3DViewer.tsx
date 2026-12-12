@@ -47,7 +47,7 @@ export default function Anatomy3DViewer({
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Close fullscreen on Escape key press or back navigation (Tầng 1)
+  // Close fullscreen on Back navigation (Tầng 1)
   useEffect(() => {
     if (!isFullscreen) return;
 
@@ -56,22 +56,14 @@ export default function Anatomy3DViewer({
       modalName: '3D toàn màn hình'
     });
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsFullscreen(false);
-      }
-    };
-
     const handleBackPress = (e: Event) => {
       e.preventDefault();
       setIsFullscreen(false);
     };
 
-    window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('app-back-press', handleBackPress);
     return () => {
       unregister();
-      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('app-back-press', handleBackPress);
     };
   }, [isFullscreen]);
@@ -318,8 +310,13 @@ export default function Anatomy3DViewer({
         onMouseMove={(e) => handlePointerMove(e.clientX, e.clientY)}
         onMouseUp={handlePointerUp}
         onMouseLeave={handlePointerUp}
-        onTouchStart={(e) => e.touches[0] && handlePointerDown(e.touches[0].clientX, e.touches[0].clientY)}
-        onTouchMove={(e) => e.touches[0] && handlePointerMove(e.touches[0].clientX, e.touches[0].clientY)}
+        onTouchStart={(e) => {
+          const touch = e.touches[0];
+          if (!touch) return;
+          if (touch.clientX <= 32 || touch.clientX >= window.innerWidth - 32) return;
+          handlePointerDown(touch.clientX, touch.clientY);
+        }}
+        onTouchMove={(e) => isDragging && e.touches[0] && handlePointerMove(e.touches[0].clientX, e.touches[0].clientY)}
         onTouchEnd={handlePointerUp}
         className={cn(
           "relative w-full flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing bg-radial from-slate-900 via-slate-950 to-black transition-all",

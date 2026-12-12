@@ -35,28 +35,28 @@ interface HealthReportExportModalProps {
 export default function HealthReportExportModal({ isOpen, onClose }: HealthReportExportModalProps) {
   const { user, profile } = useAuth();
 
-  // Register modal in global stack for edge swipe gestures on mobile/tablet
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Register modal in global stack (Tier 1)
   useEffect(() => {
     if (!isOpen) return;
-    const unregister = registerModal('health-report-export-modal', onClose, {
+    const unregister = registerModal('health-report-export-modal', () => onCloseRef.current(), {
       pageTitle: 'Tổng quan',
       modalName: 'Xuất báo cáo sức khỏe'
     });
     const handleBackPress = (e: Event) => {
       e.preventDefault();
-      onClose();
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      onCloseRef.current();
     };
     window.addEventListener('app-back-press', handleBackPress);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       unregister();
       window.removeEventListener('app-back-press', handleBackPress);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
   const [timeRange, setTimeRange] = useState<'7d' | '30d' | 'all'>('7d');
   const [exportingType, setExportingType] = useState<'pdf' | 'image' | null>(null);
   const [exportSuccess, setExportSuccess] = useState<{

@@ -42,6 +42,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import VitalsEntryModal from './VitalsEntryModal';
 import JournalEntryModal from './JournalEntryModal';
 import HealthReportExportModal from './HealthReportExportModal';
+import { registerModal } from '../utils/modalManager';
 
 interface VitalsData {
   id: string;
@@ -93,6 +94,22 @@ export default function VitalsSensoryDashboard() {
 
   // Quick edit modal for sensory cards
   const [editingMetric, setEditingMetric] = useState<'mood' | 'energy' | 'sleep' | 'water' | null>(null);
+
+  useEffect(() => {
+    if (!editingMetric) return;
+    const unregister = registerModal('vitals-sensory-edit-modal', () => setEditingMetric(null), {
+      pageTitle: 'Tổng quan',
+      modalName: 'Chỉnh sửa chỉ số nhanh'
+    });
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingMetric(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      unregister();
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [editingMetric]);
 
   // Fetch Vitals from Firestore
   const fetchVitals = async () => {
@@ -665,7 +682,7 @@ export default function VitalsSensoryDashboard() {
       {/* Quick Edit Popup for Sensory Metrics */}
       <AnimatePresence>
         {editingMetric && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div data-modal="true" role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
